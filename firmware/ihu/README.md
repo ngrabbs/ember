@@ -2,13 +2,15 @@
 
 [Changelog](CHANGELOG.md) · [Verified bench builds](../README.md#current-bench-builds)
 
-The Internal Housekeeping Unit runs on the EMBER RP2040 CAN Feather. It
-reads EPS and GPS, manages spacecraft modes, and exchanges commands and
-telemetry with the transceiver, payload, and Walter MCU. The current
+The Internal Housekeeping Unit reads EPS and GPS, manages spacecraft modes,
+and exchanges commands and telemetry with the transceiver, payload, and
+Walter MCU. The default target is the EMBER RP2040 CAN Feather. The
+[LC3103 STM A target](stm32/README.md) runs the same IHU application with
+STM32 board services. The current
 bench build is [IHU 0.32.0](releases/0.32.0/README.md) with the UHF startup profile.
 [IHU 0.29.1 bench build and UF2](releases/0.29.1/README.md) remains available.
 
-## Build and flash
+## Feather build and flash
 
 Build from the repository root with CMake, Python 3, the Arm GNU toolchain,
 and Pico SDK 2.1.1. The first configure fetches the pinned FreeRTOS 11.2.0

@@ -4,10 +4,11 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
-#include "pico/stdlib.h"
-#include "pico/stdio_usb.h"
+#include "platform.h"
+#ifndef IHU_STM32
 #include "hardware/watchdog.h"
 #include "hardware/structs/watchdog.h"
+#endif
 #include "app.h"
 #include "runtime.h"
 #include "runtime_contract.h"
@@ -33,16 +34,21 @@ static QueueHandle_t can_calls,can_replies,can_frames,sensor_calls,sensor_result
     static uint8_t name##_storage[(count)*sizeof(type)]; \
     name=xQueueCreateStatic(count,sizeof(type),name##_storage,&name##_control); \
     configASSERT(name)
-static uint32_t milliseconds(void){return to_ms_since_boot(get_absolute_time());}
+static uint32_t milliseconds(void){return ihu_milliseconds();}
 static void checkin(unsigned who){taskENTER_CRITICAL();progress[who]=milliseconds();taskEXIT_CRITICAL();}
 static void wake_app(void){if(app_handle)xTaskNotifyGive(app_handle);}
 static void increment(uint32_t *p){taskENTER_CRITICAL();++*p;taskEXIT_CRITICAL();}
+#ifdef IHU_STM32
+void ihu_reboot(void){ihu_board_reset(0);}
+void ihu_runtime_panic(unsigned reason){ihu_board_reset(0x49485500u|reason);}
+#else
 void ihu_reboot(void){watchdog_reboot(0,0,10);for(;;)tight_loop_contents();}
 void ihu_runtime_panic(unsigned reason){
     watchdog_hw->scratch[0]=0x49485500u|reason;
     watchdog_reboot(0,0,10);
     for(;;)tight_loop_contents();
 }
+#endif
 void vApplicationStackOverflowHook(TaskHandle_t task,char *name){(void)task;(void)name;ihu_runtime_panic(2);}
 void vApplicationIdleHook(void){taskENTER_CRITICAL();idle_progress=milliseconds();taskEXIT_CRITICAL();}
 static void copy_snapshot(mcp_state *s){taskENTER_CRITICAL();*s=snapshot.state;taskEXIT_CRITICAL();}
@@ -103,8 +109,13 @@ void ihu_runtime_status(void){
     uint32_t dropped_rx,dropped_reply,dropped_log,overflows,high_rx,high_command;
     taskENTER_CRITICAL();dropped_rx=can_drops;dropped_reply=reply_drops;dropped_log=log_drops;
     overflows=record_overflows;high_rx=can_high;high_command=command_high;taskEXIT_CRITICAL();
+#ifdef IHU_STM32
+    uint32_t reset_reason=ihu_reset_reason();
+#else
+    uint32_t reset_reason=watchdog_hw->scratch[0];
+#endif
     ihu_printf(true,"RTOS kernel=%s cores=1 preemptive=1 tick_hz=%u can_rx_drops=%" PRIu32 " reply_drops=%" PRIu32 " log_drops=%" PRIu32 " record_overflows=%" PRIu32 " can_rx_high=%" PRIu32 " command_high=%" PRIu32 " reset_reason=%08" PRIx32 "\n",
-        tskKERNEL_VERSION_NUMBER,(unsigned)configTICK_RATE_HZ,dropped_rx,dropped_reply,dropped_log,overflows,high_rx,high_command,watchdog_hw->scratch[0]);
+        tskKERNEL_VERSION_NUMBER,(unsigned)configTICK_RATE_HZ,dropped_rx,dropped_reply,dropped_log,overflows,high_rx,high_command,reset_reason);
     static const char *const names[]={"supervisor","can_service","command_mode","sensors","schedule","usb_console"};
     for(unsigned i=0;i<IHU_TASKS;i++)ihu_printf(true,"RTOS_TASK name=%s stack_free_words=%u\n",names[i],(unsigned)uxTaskGetStackHighWaterMark(handles[i]));
 }
@@ -172,7 +183,11 @@ static gps_result sensor_read_gps(void){
             if(milliseconds()-started>=2500)break;
         }
         uint8_t chunk[32];
+#ifdef IHU_STM32
+        if(!ihu_i2c_receive(0x10,chunk,sizeof(chunk)))
+#else
         if(i2c_read_timeout_us(i2c1,0x10,chunk,sizeof(chunk),false,10000)!=(int)sizeof(chunk))
+#endif
             return (gps_result){.status=GPS_BUS_ERROR};
         bool idle=true;
         for(unsigned i=0;i<sizeof(chunk);++i){
@@ -256,7 +271,12 @@ static void usb_task(void *arg){
     usb_record outgoing={0};size_t sent=0;
     for(;;){
         for(unsigned i=0;i<40;i++){
+#ifdef IHU_STM32
+            int ch=ihu_console_read();
+            if(ch<0)break;
+#else
             int ch=getchar_timeout_us(0);if(ch==PICO_ERROR_TIMEOUT)break;
+#endif
             if(ch=='\r'||ch=='\n'){
                 if(discard)usb_error("COMMAND_TOO_LONG");
                 else if(used){command.line[used]=0;submit_command(&command);}
@@ -277,10 +297,14 @@ static void usb_task(void *arg){
         if(outgoing.size){
             /* SDK stdio has a bounded timeout; one small chunk per wake limits
              * USB load. A complete record is never interleaved with another. */
-            if(!stdio_usb_connected()){outgoing.size=0;}
+            if(!ihu_console_connected()){outgoing.size=0;}
             else {
                 unsigned count=outgoing.size-sent;if(count>64)count=64;
+#ifdef IHU_STM32
+                sent+=ihu_console_write(outgoing.text+sent,count);
+#else
                 for(unsigned i=0;i<count;i++)putchar_raw(outgoing.text[sent++]);
+#endif
                 if(sent==outgoing.size)outgoing.size=0;
             }
         }
@@ -289,19 +313,32 @@ static void usb_task(void *arg){
 }
 static void supervisor_task(void *arg){
     (void)arg;uint32_t began=milliseconds();bool led=false;
+#ifndef IHU_STM32
     gpio_init(13);gpio_set_dir(13,GPIO_OUT);
+#endif
     for(;;){
         uint32_t now=milliseconds(),seen[IHU_TASKS],idle;bool ready;
         checkin(IHU_SUPERVISOR);
         taskENTER_CRITICAL();memcpy(seen,progress,sizeof(seen));idle=idle_progress;ready=app_ready;taskEXIT_CRITICAL();
         bool healthy=ihu_progress_ok(now,seen,IHU_TASKS,2000) && (uint32_t)(now-idle)<=2000;
-        if((uint32_t)(now-began)<1500 || (ready && healthy))watchdog_update();
-        else ihu_runtime_panic(6);
-        led=!led;gpio_put(13,led);vTaskDelay(pdMS_TO_TICKS(100));
+        if((uint32_t)(now-began)>=1500 && !(ready && healthy))ihu_runtime_panic(6);
+        led=!led;
+#ifdef IHU_STM32
+        ihu_watchdog_feed();
+        ihu_board_led(led);
+#else
+        watchdog_update();
+        gpio_put(13,led);
+#endif
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
 void ihu_runtime_start(void){
+#ifdef IHU_STM32
+    ihu_board_init();
+#else
     stdio_init_all();
+#endif
     STATIC_QUEUE(can_calls,1,can_call);STATIC_QUEUE(can_replies,1,can_reply);
     STATIC_QUEUE(can_frames,IHU_CAN_RX_QUEUE,cf_frame);
     STATIC_QUEUE(sensor_calls,1,sensor_call);STATIC_QUEUE(sensor_results,2,ihu_sensor_result);
@@ -316,6 +353,10 @@ void ihu_runtime_start(void){
     handles[IHU_USB]=xTaskCreateStatic(usb_task,"usb_console",1024,NULL,2,usb_stack,&task_control[IHU_USB]);
     app_handle=handles[IHU_APP];
     for(unsigned i=0;i<IHU_TASKS;i++)configASSERT(handles[i]);
+#ifdef IHU_STM32
+    ihu_watchdog_start();
+#else
     watchdog_enable(4000,true);
+#endif
     vTaskStartScheduler();ihu_runtime_panic(7);
 }
