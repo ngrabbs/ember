@@ -2,10 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
-#include "pico/stdlib.h"
-#include "pico/stdio_usb.h"
-#include "pico/unique_id.h"
-#include "pico/rand.h"
+#include "platform.h"
 #include "services.h"
 #include "app.h"
 #include "wire.h"
@@ -51,7 +48,7 @@ static ur_state uhf_run;
 static uint32_t uhf_last_result;
 static uint32_t uhf_console_requests[UC_CAPACITY];
 static void log_output(const char *fmt,...){
-    if(!stdio_usb_connected())return;
+    if(!ihu_console_connected())return;
     va_list args;
     if(console_reply){va_start(args,fmt);ihu_vprintf(console_reply,fmt,args);va_end(args);return;}
     if(ip_enabled(&policy,IP_CLI_DEBUG)){ihu_printf(false,"CLI_DEBUG ");va_start(args,fmt);ihu_vprintf(console_reply,fmt,args);va_end(args);}
@@ -91,9 +88,12 @@ static uint32_t eps_readout_count,boot_ready_ms;
 static size_t status_packet(uint8_t *b,const uint8_t *request);
 static void cdh_receive(const ul_packet *request);
 static void cdh_pump(uint32_t now);
-static uint32_t now_ms(void) {return to_ms_since_boot(get_absolute_time());}
+static uint32_t now_ms(void) {return ihu_milliseconds();}
 static void firmware_status(void) {
     LOG("FIRMWARE role=%s version=%s git=%s dirty=%u boot=%" PRIu32 "\n",ROLE_NAME,FW_VERSION,FW_GIT,FW_DIRTY,boot);
+#ifdef IHU_STM32
+    LOG("BOARD target=LC3103_STM_A console=USART5 can=FDCAN1\n");
+#endif
 }
 static void mode_status(void);
 static void outputs_status(void);
@@ -101,7 +101,7 @@ static void status(void) {
     firmware_status();
     mode_status();outputs_status();
     LOG("CAN_TARGET name=%s request=%03x reply=%03x\n",dr_devices[target_index].name,TX_ID,RX_ID);
-    char id[2*PICO_UNIQUE_BOARD_ID_SIZE_BYTES+1];pico_get_unique_board_id_string(id,sizeof(id));
+    char id[IHU_DEVICE_ID_SIZE];ihu_device_id(id,sizeof(id));
     LOG("STATUS role=%s fw=%s id=%s boot=%" PRIu32 " peer=%" PRIu32
         " can_ready=%d mode=%02x cnf=%02x,%02x,%02x bitrate=500000 tec=%u rec=%u eflg=%02x"
         " tx_ok=%" PRIu32 " tx_fail=%" PRIu32 " tx_timeout=%" PRIu32 " rx=%" PRIu32
@@ -430,7 +430,7 @@ static void submit(uint8_t type,const uint8_t *payload,size_t size) {
     pending.console=console_reply;
     if(uhf_is_request(type) && console_reply)
         for(unsigned i=0;i<UC_CAPACITY;i++)if(uhf_client.items[i].active && uhf_client.items[i].packet.request==request_id)uhf_console_requests[i]=request_id;
-    ++admitted_requests;pending.active=true;pending.started=now_ms();LOG("SUBMITTED request=%" PRIu32 " type=%u bytes=%zu\n",request_id,type,size);
+    ++admitted_requests;pending.active=true;pending.started=now_ms();LOG("SUBMITTED request=%" PRIu32 " type=%u bytes=%u\n",request_id,type,(unsigned)size);
 }
 static void eps_json(void) {
     if(pending.active || output.active || can.pending) {LOG("REJECT reason=BUSY\n");return;}
@@ -738,7 +738,7 @@ static void health_result(const ihu_sensor_result *r){
         }
     }
     housekeeping.attempted=true;
-    if(!stdio_usb_connected())return;
+    if(!ihu_console_connected())return;
     if(ip_enabled(&policy,IP_CLI_TELEM))ihu_printf(false,"CLI_TELEM mode=%s eps_valid=%u comms=%s lte=%s payload=%s\n",
         ip_modes[policy.mode],housekeeping.valid,dr_states[devices[DR_COMMS_INDEX].state],dr_states[devices[DR_LTE_INDEX].state],dr_states[devices[DR_PAYLOAD_INDEX].state]);
     if(ip_enabled(&policy,IP_UMB_TELEM))ihu_printf(false,"{\"profile\":\"ihu-health-v1\",\"mode\":%u,\"configuration\":%u,\"uptime_ms\":%" PRIu32 ",\"eps_valid\":%u,\"eps_sample_ms\":%" PRIu32 ",\"comms_state\":%u,\"lte_state\":%u,\"payload_state\":%u}\n",
@@ -1004,7 +1004,7 @@ static void command(const char *s){
     console_reply=previous;
 }
 void ihu_app_init(void) {
-    boot=get_rand_32();if(!boot)boot=1;ihu_can_init(&can);
+    boot=ihu_boot_id();if(!boot)boot=1;ihu_can_init(&can);
     ip_init(&policy,IHU_FLIGHT_CONFIGURATION?IP_FLIGHT:IP_GROUND_TEST);
     ember_init(&uplink_engine,boot);
     ip_finish_boot(&policy,can.ready,false,false);
@@ -1016,7 +1016,7 @@ void ihu_app_init(void) {
     uhf_startup_schedule.packet_set=UHF_STARTUP_TELEMETRY_DEFAULT_SET;
     uhf_startup_schedule.listen_seconds=UHF_STARTUP_LISTEN_DEFAULT_S;
     uhf_startup_schedule.telemetry_seconds=UHF_STARTUP_TELEMETRY_DEFAULT_S;
-    uhf_startup.usb=stdio_usb_connected();
+    uhf_startup.usb=ihu_console_connected();
     uhf_startup_stage(UHF_STARTUP_LOCAL,boot_ready_ms);
     housekeeping.last=boot_ready_ms-EPS_POLL_MS;
     uhf_startup_event("BOOT: GROUND_TEST / UHF");
