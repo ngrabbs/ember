@@ -43,4 +43,8 @@
   (fp_poly (pts (xy -2.0500 -1.0500) (xy -1.0500 -2.0500) (xy 2.0500 -2.0500) (xy 2.0500 2.0500) (xy -2.0500 2.0500)) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))
   (fp_text reference "REF**" (at 0.0000 -3.4500 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
   (fp_text value "TI_RSM0032A-32-1EP_4x4mm_P0.4mm_Manufacturer" (at 0.0000 3.4500 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+  (model "${KIPRJMOD}/models/RSM0032A.step"
+    (offset (xyz 0 0 0))
+    (scale (xyz 1 1 1))
+    (rotate (xyz 0 0 0)))
 )

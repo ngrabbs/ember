@@ -4,6 +4,8 @@
 
 Open the [KiCad 10 project](eps_rev_b.kicad_pro) from a full repository checkout. Keep the relative paths to [EPS libraries](../libraries/), [project libraries](libraries/) and [shared footprints](../../comms/kicad/lib/Ember_RF.pretty/) intact. The [fabricated Rev A project](../kicad/) is separate.
 
+[3D assembly and clearance notes](Models.md) · [Component side](review/Top3D.png) · [Underside](review/Bottom3D.png)
+
 [15-sheet schematic PDF](review/eps_rev_b.pdf) · [Routed board](eps_rev_b.kicad_pcb) · [Front view](review/TopAssembly.png) · [Back view](review/BottomAssembly.png)
 
 ![Rev B component side with copper, mask openings, paste and legend](review/TopAssembly.png)
