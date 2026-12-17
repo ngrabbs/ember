@@ -60,8 +60,7 @@ the need for a separate 5 V LDO entirely.
 
 ## Project Setup
 
-The project already exists as [`../kicad/eps.kicad_pro`](../kicad/eps.kicad_pro)
-with a root sheet and two hierarchical sheets:
+This guide covers [Rev A](https://github.com/ngrabbs/ember/tree/55591b4a1599b31d440187ffddfc464a546c7447/hardware/eps/kicad) with a root sheet and two hierarchical sheets. For the current board, open [Rev B](../kicad/eps_rev_b.kicad_pro).
 
 - `eps.kicad_sch` — root: connectors, telemetry, inhibits
 - `Solar_Charger.kicad_sch`
