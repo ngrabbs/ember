@@ -2,9 +2,9 @@
 
 ## Rev B CAN A engineering model
 
-[Open the routed project and review guide](rev_b/README.md) · [View the schematic](rev_b/review/eps_rev_b.pdf)
+[Open the KiCad project](kicad/eps_rev_b.kicad_pro) · [Review guide](rev_b/README.md) · [View the schematic](rev_b/review/eps_rev_b.pdf)
 
-This ground demonstration design has a single CAN A bus and switched payload power on H2.45/46. The [Rev A hardware](kicad/) remains the fabricated baseline. Rev B awaits design review and bench validation.
+This ground demonstration design has a single CAN A bus and switched payload power on H2.45/46. The [fabricated Rev A project](https://github.com/ngrabbs/ember/tree/55591b4a1599b31d440187ffddfc464a546c7447/hardware/eps/kicad) is available in Git history. Rev B awaits design review and bench validation.
 
 ## Earlier architecture studies and Rev A
 
@@ -64,8 +64,8 @@ hardware/eps/
 │   └── interfaces.md
 ├── bringup/
 │   └── phase1_validation.md
-├── kicad/
-├── rev_b/
+├── kicad/     (active Rev B project)
+├── rev_b/     (review materials and history)
 ├── releases/
 └── components/
 ```

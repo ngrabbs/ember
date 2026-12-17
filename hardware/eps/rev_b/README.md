@@ -2,13 +2,15 @@
 
 **Ground demonstration · Design review · Fabrication on hold**
 
-Open the [KiCad 10 project](eps_rev_b.kicad_pro) from a full repository checkout. Keep the relative paths to [EPS libraries](../libraries/), [project libraries](libraries/) and [shared footprints](../../comms/kicad/lib/Ember_RF.pretty/) intact. The [fabricated Rev A project](../kicad/) is separate.
+Open the [KiCad 10 project](../kicad/eps_rev_b.kicad_pro) from a full repository checkout. Keep the relative paths to [EPS libraries](../libraries/), [project libraries](../kicad/libraries/) and [shared footprints](../../comms/kicad/lib/Ember_RF.pretty/) intact. The [Rev A project](https://github.com/ngrabbs/ember/tree/55591b4a1599b31d440187ffddfc464a546c7447/hardware/eps/kicad) is available in Git history.
 
 [3D assembly and clearance notes](Models.md) · [Component side](review/Top3D.png) · [Underside](review/Bottom3D.png)
 
-[15-sheet schematic PDF](review/eps_rev_b.pdf) · [Routed board](eps_rev_b.kicad_pcb) · [Front view](review/TopAssembly.png) · [Back view](review/BottomAssembly.png)
+[15-sheet schematic PDF](review/eps_rev_b.pdf) · [Routed board](../kicad/eps_rev_b.kicad_pcb) · [Front view](review/TopAssembly.png) · [Back view](review/BottomAssembly.png)
 
 ![Rev B component side with copper, mask openings, paste and legend](review/TopAssembly.png)
+
+R24 now clears the modeled SW1 lever by 1.00 mm with both switches fixed. See the [updated placement](review/R24.png). Full travel still needs a mechanical check.
 
 Both plots use a top-down coordinate frame. Gold shows exposed pad areas and blue shows paste. The board has two copper layers with the main ground pour on B.Cu. J4 mounts underneath. H1, H2, J4 and J7–J10 are hand-fitted through-hole connectors.
 
@@ -22,11 +24,11 @@ Both plots use a top-down coordinate frame. Gold shows exposed pad areas and blu
 | H2.29–32 | GND | Check stack mating and the H2.31 return. |
 | H2.45 / H2.46 | PAYLOAD_POWER | One switched, unregulated supply. The payload regulates its own rails. |
 
-The intended command path is IHU → CAN A → EPS STM32 PB15 → payload switch. The [payload circuit](payload_power_simple.kicad_sch) takes power from `BATT_PERMITTED` through Q10 and U15. PB15 should stay low during reset. The EPS has no U15 power-good or fault readback. Verify actual output voltage during the bench test. Firmware and command validation are separate work.
+The intended command path is IHU → CAN A → EPS STM32 PB15 → payload switch. The [payload circuit](../kicad/payload_power_simple.kicad_sch) takes power from `BATT_PERMITTED` through Q10 and U15. PB15 should stay low during reset. The EPS has no U15 power-good or fault readback. Verify actual output voltage during the bench test. Firmware and command validation are separate work.
 
 **Integration question** — The [November 24 carrier PCB](../../payload_compute/kicad/payload_compute_20261124/payload_compute_20261124.kicad_pcb) in the base revision uses H2.45 alone and leaves H2.46 unconnected. Confirm the current budget for a single contact or coordinate a two-contact carrier revision. CAN A uses H1.1 and H1.3 on both boards.
 
-J4 is the only pack entry. The four panel inputs J7–J10 feed the solar protection path. SW1 and SW2 are intended to open together when the RBF pin is inserted. SW1 controls the battery cutoff and SW2 controls the solar eFuse. The pack monitor and source-side bias can remain energized. See [source inhibits](rbf_inhibits.kicad_sch) and [power connectors](power_connectors.kicad_sch).
+J4 is the only pack entry. The four panel inputs J7–J10 feed the solar protection path. SW1 and SW2 are intended to open together when the RBF pin is inserted. SW1 controls the battery cutoff and SW2 controls the solar eFuse. The pack monitor and source-side bias can remain energized. See [source inhibits](../kicad/rbf_inhibits.kicad_sch) and [power connectors](../kicad/power_connectors.kicad_sch).
 
 ## What to review
 
@@ -37,8 +39,8 @@ J4 is the only pack entry. The four panel inputs J7–J10 feed the solar protect
 
 ## Verification of this snapshot
 
-- **Electrical** — KiCad 10.0.0 DRC with zone refill, all track errors and schematic parity reported zero violations, opens or parity differences. ERC has zero active errors or warnings. Three documented ERC exclusions remain for U6 SW pins 25/26 and U7 FUSE/BTP_INT connections to the raw return. Review the existing severity settings and [0.17 mm exception for six U4/U7 corner pairs](eps_rev_b.kicad_dru).
-- **Visual** — The review PDF and front/back plots are snapshots. All 15 rendered pages matched the pre-silkscreen revision. The final legend pass changed only front silkscreen artwork. The measured minimum front silkscreen-to-pad gap is 0.1663 mm. Some mask openings are closer, down to 0.1163 mm, with no ink overlap.
+- **Electrical** — KiCad 10.0.0 DRC with zone refill, all track errors and schematic parity reported zero violations, opens or parity differences. ERC has zero active errors or warnings. Three documented ERC exclusions remain for U6 SW pins 25/26 and U7 FUSE/BTP_INT connections to the raw return. Review the existing severity settings and [0.17 mm exception for six U4/U7 corner pairs](../kicad/eps_rev_b.kicad_dru).
+- **Visual** — The review PDF and front/back plots are snapshots. All 15 rendered pages matched the pre-silkscreen revision. The plots show the R24 update, including the relocated D2 reference. The schematic sheets are unchanged.
 - **Scope** — The broader design review still has unresolved decoupling, thermal and fault-response questions. The board has no bench qualification or manufacturing approval. No supplier upload files are included.
 
-The root [schematic](eps_rev_b.kicad_sch) defines the active hierarchy. The former rail protection, rail telemetry and UART sheets remain as historical files outside it.
+The root [schematic](../kicad/eps_rev_b.kicad_sch) defines the active hierarchy. The former rail protection, rail telemetry and UART sheets remain as historical files outside it.
