@@ -789,15 +789,10 @@
 		)
 		(uuid "0159fcb8-5360-44f2-815f-2f05ec02b5c9")
 	)
-	(wire
-		(pts
-			(xy 115.57 77.47) (xy 115.57 81.28)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1525e805-a54c-4f80-9f11-37890cd13348")
+	(junction
+		(at 115.57 78.74)
+		(diameter 0)
+		(uuid "ea0dadf9-f6da-4fe1-b0c2-a4ae13ca5d57")
 	)
 	(wire
 		(pts
@@ -811,13 +806,24 @@
 	)
 	(wire
 		(pts
-			(xy 115.57 81.28) (xy 110.49 81.28)
+			(xy 110.49 78.74)
+			(xy 115.57 78.74)
 		)
-		(stroke
-			(width 0)
-			(type default)
+		(uuid "5b7c6de2-29d3-4dc8-bf42-31e8db120225")
+	)
+	(wire
+		(pts
+			(xy 115.57 78.74)
+			(xy 115.57 81.28)
 		)
-		(uuid "5ca6e36d-66ad-4599-af43-a400d278bd0e")
+		(uuid "9951a4fc-dec5-4a86-aad5-55dc09f8a7ca")
+	)
+	(wire
+		(pts
+			(xy 115.57 77.47)
+			(xy 115.57 78.74)
+		)
+		(uuid "d72e7d95-4ee2-4c60-a3a3-befb31825cd6")
 	)
 	(wire
 		(pts
@@ -851,7 +857,7 @@
 	)
 	(global_label "MAIN5V_PG_RAW"
 		(shape bidirectional)
-		(at 110.49 81.28 180)
+		(at 110.49 78.74 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -860,7 +866,7 @@
 		)
 		(uuid "03dd0e95-b723-4ac3-8bf2-66e196f254e0")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 93.218 81.28 0)
+			(at 93.218 78.74 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

@@ -302,7 +302,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 15.24 10.16 180)
 					(length 2.54)
 					(name "SW"
@@ -1256,7 +1256,7 @@
 		)
 		(uuid "891a9c2f-4ba3-4f48-a404-560da99b8071")
 	)
-	(text "9 x 47u bank: allocated effective C169.08u; step2.128A, Eq10 C150.55u at450kHz/50mV.\nFeedback9.10k/(1k+10+10+2.2+2.2): nominal4.9416V; precision R2403/4 TOTAL0.15%, small R TOTAL1%.\nModule7W+20%, fan0.36A; whole transient60mV allocated. Actual bias/ESR/loop/startup need measurement."
+	(text "8 x 47u fitted. Verify effective capacitance and the 5 V load step before release.\nFeedback9.10k/(1k+10+10+2.2+2.2): nominal4.9416V; precision R2403/4 TOTAL0.15%, small R TOTAL1%.\nModule7W+20%, fan0.36A; whole transient60mV allocated. Actual bias/ESR/loop/startup need measurement."
 		(exclude_from_sim no)
 		(at 102.87 174.498 0)
 		(effects
@@ -1273,11 +1273,12 @@
 		(color 0 0 0 0)
 		(uuid "025159fc-1e63-4960-bfef-4164cc64edfd")
 	)
-	(junction
-		(at 260.35 115.57)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "058d4d89-4428-4ca1-8fa4-9f3e91b448b9")
+	(wire
+		(pts
+			(xy 281.94 128.27)
+			(xy 287.02 128.27)
+		)
+		(uuid "cf9a03b2-db48-4fd5-a694-7abaf8733568")
 	)
 	(junction
 		(at 252.73 104.14)
@@ -1387,11 +1388,12 @@
 		(color 0 0 0 0)
 		(uuid "b29e58a9-162d-4a22-89a8-c0e315644ccf")
 	)
-	(junction
-		(at 260.35 104.14)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "bea0c429-2f0c-4601-8b5e-febc66c66d0c")
+	(wire
+		(pts
+			(xy 281.94 125.73)
+			(xy 281.94 128.27)
+		)
+		(uuid "cc992167-9ef8-4a26-8ee3-f4b6c55f3427")
 	)
 	(junction
 		(at 124.46 124.46)
@@ -1543,13 +1545,10 @@
 	)
 	(wire
 		(pts
-			(xy 252.73 115.57) (xy 260.35 115.57)
+			(xy 252.73 104.14)
+			(xy 267.97 104.14)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1f556c17-fb01-4c5f-adf6-32b2d444930a")
+		(uuid "cc1bd664-54ed-4234-b63b-8fbb347c5cda")
 	)
 	(wire
 		(pts
@@ -1723,23 +1722,15 @@
 	)
 	(wire
 		(pts
-			(xy 252.73 104.14) (xy 260.35 104.14)
+			(xy 287.02 128.27)
+			(xy 287.02 125.73)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4bd1084d-72c8-418f-ab58-206e65a3705c")
+		(uuid "6ced3895-dd0b-4567-b871-d0c88c70de56")
 	)
-	(wire
-		(pts
-			(xy 260.35 104.14) (xy 267.97 104.14)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "54d0ae99-f142-4320-ae38-03f233c03b38")
+	(junction
+		(at 281.94 128.27)
+		(diameter 0)
+		(uuid "6c877f1b-36e2-4439-a59f-786299b79267")
 	)
 	(wire
 		(pts
@@ -1803,13 +1794,10 @@
 	)
 	(wire
 		(pts
-			(xy 260.35 115.57) (xy 267.97 115.57)
+			(xy 252.73 115.57)
+			(xy 267.97 115.57)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "66b31102-bd21-48e3-9584-8505f618692e")
+		(uuid "314f859e-1aa8-4c82-8478-f0892031e7a9")
 	)
 	(wire
 		(pts
@@ -1893,23 +1881,17 @@
 	)
 	(wire
 		(pts
-			(xy 281.94 125.73) (xy 281.94 129.54)
+			(xy 281.94 128.27)
+			(xy 281.94 129.54)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7da39375-1d8a-49ca-bcf8-7cb1d5ca9645")
+		(uuid "04c11f51-c7ec-42ec-9d0a-871e394f0885")
 	)
 	(wire
 		(pts
-			(xy 281.94 125.73) (xy 292.1 125.73)
+			(xy 287.02 125.73)
+			(xy 292.1 125.73)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7e0920e6-fe62-4d75-b60b-fbf6ed52faf4")
+		(uuid "0138da9c-8458-4a84-ac7f-3f7fcfd04a50")
 	)
 	(wire
 		(pts
@@ -2043,16 +2025,6 @@
 	)
 	(wire
 		(pts
-			(xy 260.35 104.14) (xy 260.35 105.41)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9b608c12-4442-4b99-8343-73183a6d1894")
-	)
-	(wire
-		(pts
 			(xy 93.98 128.27) (xy 93.98 130.81)
 		)
 		(stroke
@@ -2070,16 +2042,6 @@
 			(type default)
 		)
 		(uuid "a40f4395-4a6a-4f47-8dd0-cf81750545ef")
-	)
-	(wire
-		(pts
-			(xy 260.35 113.03) (xy 260.35 115.57)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "aab378be-0410-47b7-bd37-94dfbb4d7c3d")
 	)
 	(wire
 		(pts

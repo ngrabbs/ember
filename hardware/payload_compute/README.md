@@ -17,9 +17,25 @@ The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.m
 ### Review status
 
 - **Routing** — KiCad 10.0.0 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
-- **Schematic** — ERC reported three four-way junctions, four pin-type conflicts at U7, U18 and U19, and two wire endpoint warnings. Review these before release.
+- **Schematic** — KiCad 10.0.0 ERC found zero errors and zero warnings across 18 sheets. The [schematic review](#schematic-review) records the terminal models and an open 5 V transient check.
 - **3D assembly** — All 148 fitted references appear in the [STEP assembly review](Models.md). J2, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. Regenerate fabrication and placement files from this revision.
 - **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
+
+### Schematic review
+
+The power-good divider, auto-on timing circuit and buck feedback network now use separate T junctions. Removing two unused wire ends between C52 and C55 leaves the 5 V and ground buses continuous. The index reflects both switched input contacts and the current component count.
+
+Each shared output has one ERC driver. These project-local pin types model the connected circuit. TI identifies the physical pins as outputs. Keep the following connections together when editing the circuit, since a passive pin type alone cannot enforce them.
+
+| Device | Required connection | KiCad electrical type |
+| --- | --- | --- |
+| U7 [TPS22919, p. 3](https://www.ti.com/lit/ds/symlink/tps22919.pdf#page=3) | Pin 5 (QOD) ties directly to pin 6 on `5V0_FAN` to use the internal discharge resistor. | Pin 6 remains a power output. Pin 5 models the discharge path as passive. |
+| U18 [TPS543620, p. 3](https://www.ti.com/lit/ds/symlink/tps543620.pdf#page=3) | SW pins 10 and 13 share a node internally. Pin 10 serves L2 and pin 13 provides the bootstrap return for C45. | Pin 10 remains an output. Pin 13 is the passive contact on that node. |
+| U19 [TPS22990, p. 3](https://www.ti.com/lit/ds/symlink/tps22990.pdf#page=3) | VOUT pins 8, 9 and 10 share the switched `3V3_CARRIER` output. | Pin 8 remains a power output. Pins 9 and 10 are passive contacts. |
+
+Compared with [the courtyard revision](https://github.com/ngrabbs/ember/commit/67de649b8fa6e0a29a2829749813cb43ddadacb7), all 153 component records, 408 nets and 909 pin assignments match. Only the four electrical types above changed in the exported pin data. The PCB, ERC settings and existing ignored checks are unchanged.
+
+**Open 5 V check.** The schematic and BOM specify eight 47 µF capacitors (C46–C50, C52, C55 and C56). The previous sheet note assumed nine. Scaling its 169.08 µF effective estimate to eight gives 150.29 µF, slightly below the old 150.55 µF target for a 2.128 A step. This estimate cannot establish margin. Recalculate with the actual load step and capacitance at operating voltage, temperature and tolerance, then verify droop and startup on the bench before release.
 
 ### Earlier prototype
 
