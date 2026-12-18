@@ -355,192 +355,11 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "PayloadFan:TPS22919DCKR"
-			(pin_names
-				(offset 1.016)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U"
-				(at 0 10.16 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "TPS22919DCKR"
-				(at 0 -10.16 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" "PayloadFan:TI_DCK0006A"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps22919.pdf"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "TPS22919DCKR_0_1"
-				(rectangle
-					(start -10.16 -7.62)
-					(end 10.16 7.62)
-					(stroke
-						(width 0.254)
-						(type default)
-						(color 0 255 0 1)
-					)
-					(fill
-						(type background)
-					)
-				)
-				(pin power_in line
-					(at -12.7 5.08 0)
-					(length 2.54)
-					(name "VIN"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 -10.16 90)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at -12.7 0 0)
-					(length 2.54)
-					(name "ON"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin no_connect line
-					(at 12.7 -5.08 180)
-					(length 2.54)
-					(name "NC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin passive line
-					(at 12.7 0 180)
-					(length 2.54)
-					(name "QOD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_out line
-					(at 12.7 5.08 180)
-					(length 2.54)
-					(name "VOUT"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
+		(symbol "EMBER_Payload:TPS22992SRXNR" (pin_names (offset 0.762)) (exclude_from_sim no) (in_bom yes) (on_board yes)
+(property "Reference" "U" (at 0 11.43 0) (effects (font (size 1.27 1.27)))) (property "Value" "TPS22992SRXNR" (at 0 13.97 0) (effects (font (size 1.27 1.27))))
+(property "Footprint" "EMBER_Payload:TI_RXN0008A_WQFN8" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps22992.pdf" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Description" "6 A load switch with short-circuit protection, slew control and QOD" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "MPN" "TPS22992SRXNR" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Manufacturer" "Texas Instruments" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "MFG P/N" "TPS22992SRXNR" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+(symbol "TPS22992SRXNR_0_1" (rectangle (start -10.16 10.16) (end 10.16 -7.62) (stroke (width 0.254) (type default)) (fill (type background))))
+(symbol "TPS22992SRXNR_1_1" (pin power_in line (at -12.7 7.62 0) (length 2.54) (name "VBIAS" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))) (pin power_in line (at -12.7 5.08 0) (length 2.54) (name "VIN" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))) (pin open_collector line (at -12.7 -5.08 0) (length 2.54) (name "PG" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27))))) (pin power_in line (at 0 -10.16 90) (length 2.54) (name "GND" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27))))) (pin passive line (at 12.7 0 180) (length 2.54) (name "QOD" (effects (font (size 1.27 1.27)))) (number "5" (effects (font (size 1.27 1.27))))) (pin power_out line (at 12.7 5.08 180) (length 2.54) (name "VOUT" (effects (font (size 1.27 1.27)))) (number "6" (effects (font (size 1.27 1.27))))) (pin passive line (at 12.7 -2.54 180) (length 2.54) (name "CT" (effects (font (size 1.27 1.27)))) (number "7" (effects (font (size 1.27 1.27))))) (pin input line (at -12.7 0 0) (length 2.54) (name "ON" (effects (font (size 1.27 1.27)))) (number "8" (effects (font (size 1.27 1.27)))))))
 		(symbol "PayloadM2E:TE_2199230_4"
 			(pin_names
 				(offset 1.016)
@@ -2140,7 +1959,7 @@
 		)
 		(uuid "b59f2372-717d-4427-8507-7acf757faf6f")
 	)
-	(text "WiFi card absent in flight; MCU_WIFI_REQ defaults LOW. No USB/Bluetooth wires or recovery USB.\nCarrier TX has220n series AC capacitors; reference clock follows direct NVIDIA reference.\nCard-off clock/control injection, exact card thermal/load and no-hotplug behavior require measurement."
+	(text "WiFi card absent in flight; U23 enables U6 with carrier permission. No USB/Bluetooth wires or recovery USB.\nCarrier TX has220n series AC capacitors; reference clock follows direct NVIDIA reference.\nCard-off clock/control injection, exact card thermal/load and no-hotplug behavior require measurement."
 		(exclude_from_sim no)
 		(at 20.32 255.27 0)
 		(effects
@@ -2318,7 +2137,7 @@
 		(uuid "b21d11ee-1efb-433a-942f-f01801900698")
 	)
 	(no_connect
-		(at 269.24 91.44)
+		(at 243.84 91.44)
 		(uuid "b2a0a942-e4ee-4f07-bf5b-1e9b801ccda7")
 	)
 	(no_connect
@@ -2457,7 +2276,7 @@
 	)
 	(wire
 		(pts
-			(xy 243.84 81.28) (xy 238.76 81.28)
+			(xy 243.84 81.28) (xy 241.3 81.28)
 		)
 		(stroke
 			(width 0)
@@ -2465,6 +2284,12 @@
 		)
 		(uuid "1c4a5a86-1a85-46a6-9f24-47c795bae533")
 	)
+ (wire (pts (xy 243.84 78.74)(xy 241.3 78.74))(stroke (width 0)(type default))(uuid "87a29ebf-2a2c-50e6-b2d4-eb9ded37a375"))
+(wire (pts (xy 241.3 78.74)(xy 241.3 81.28))(stroke (width 0)(type default))(uuid "055ce38d-c968-5acf-a2d8-ae136661107f"))
+(wire (pts (xy 241.3 81.28)(xy 238.76 81.28))(stroke (width 0)(type default))(uuid "6178fe0a-3d2d-5c41-9343-a8d8f6de8bb9"))
+(wire (pts (xy 269.24 88.9)(xy 274.32 88.9))(stroke (width 0)(type default))(uuid "d587842a-0643-5be3-92b6-ca4a4a76a566"))
+(wire (pts (xy 274.32 88.9)(xy 274.32 90.17))(stroke (width 0)(type default))(uuid "261350cc-815c-5b74-9765-8a99502665c5"))
+(wire (pts (xy 274.32 97.79)(xy 274.32 99.06))(stroke (width 0)(type default))(uuid "bcc65ec6-fc7a-58e8-afbd-665b4eefd8e4"))(junction (at 241.3 81.28)(diameter 0)(color 0 0 0 0)(uuid "12a609e4-24fc-5d45-922e-e1db8c17dc3f"))
 	(wire
 		(pts
 			(xy 106.68 129.54) (xy 106.68 127)
@@ -3921,6 +3746,18 @@
 			)
 		)
 	)
+	(symbol (lib_id "power:GND") (at 274.32 99.06 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+ (uuid "524291bd-50df-5782-b5e5-26e28ddfd5ba")
+ (property "Reference" "#PWR0666" (at 274.32 100.33 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Value" "GND" (at 274.32 102.87 0) (effects (font (size 1.27 1.27)) (hide yes)))
+ (pin "1" (uuid "0658e165-b963-5c5c-b4ee-30360ba1ebe1"))
+ (instances
+			(project "payload_compute_20261124"
+				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/1f244158-5991-4224-8258-98ca8ca8a06b"
+					(reference "#PWR0666")
+					(unit 1)
+				)
+			)
+		))
 	(symbol
 		(lib_id "power:GND")
 		(at 121.92 147.32 0)
@@ -4393,6 +4230,19 @@
 			)
 		)
 	)
+	(symbol (lib_id "Device:C") (at 274.32 93.98 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+ (uuid "3df9165f-d862-5aeb-bf96-3e841aadd31f")
+ (property "Reference" "C66" (at 269.24 93.98 0) (effects (font (size 1.27 1.27)))) (property "Value" "1n" (at 269.24 96.52 0) (effects (font (size 1.27 1.27))))
+ (property "Footprint" "Capacitor_SMD:C_0402_1005Metric" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Description" "Unpolarized capacitor" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Manufacturer" "KEMET / Yageo" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "MFG P/N" "C0402C102J5GACTU" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Dielectric" "C0G" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "PackageSize" "0402" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Tolerance" "±5%" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Voltage" "50V" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Qualification" "Timing capacitor for U6. Verify ramp at J1." (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "SourcingEvidence" "KEMET C0402C102J5GACTU" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "OriginalValue" "1n 50V" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "DisplayTolerance" "±5%" (at 274.32 93.98 0) (effects (font (size 1.27 1.27)) (hide yes)))
+ (pin "1" (uuid "648d81c8-9039-580a-8605-6c4ad9acecd6"))(pin "2" (uuid "bdbcc3ad-e7c3-5078-bc54-de1606c7ea39"))
+ (instances
+			(project "payload_compute_20261124"
+				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/1f244158-5991-4224-8258-98ca8ca8a06b"
+					(reference "C66")
+					(unit 1)
+				)
+			)
+		))
 	(symbol
 		(lib_id "Device:R_US")
 		(at 77.47 161.29 0)
@@ -5762,132 +5612,19 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "PayloadFan:TPS22919DCKR")
-		(at 256.54 86.36 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "866c2450-4d18-46f4-9732-6c922718d650")
-		(property "Reference" "U6"
-			(at 265.43 77.724 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "TPS22919DCKR"
-			(at 256.54 96.52 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "PayloadFlightArtwork:TI_DCK0006A"
-			(at 256.54 86.36 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps22919.pdf"
-			(at 256.54 86.36 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 256.54 86.36 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MPN" "TPS22919DCKR"
-			(at 256.54 86.36 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "Texas Instruments"
-			(at 256.54 86.36 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MFG P/N" "TPS22919DCKR"
-			(at 257.556 95.25 0)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(face "Arial")
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(pin "1"
-			(uuid "795ce344-b364-481c-8137-44f1a481c969")
-		)
-		(pin "2"
-			(uuid "37fc0602-4b89-46cf-afa8-611c63a0512b")
-		)
-		(pin "3"
-			(uuid "7d7e1a35-a42a-4e02-b1f3-661f52511023")
-		)
-		(pin "4"
-			(uuid "3fd32fe3-b6d4-4992-8bd0-df9336a9b0d7")
-		)
-		(pin "5"
-			(uuid "6e7af3d0-fac3-4b4c-b079-605a7f36a614")
-		)
-		(pin "6"
-			(uuid "17d2c082-e095-41ad-8dd3-2db13d97768f")
-		)
-		(instances
+	(symbol (lib_id "EMBER_Payload:TPS22992SRXNR") (at 256.54 86.36 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+ (uuid "866c2450-4d18-46f4-9732-6c922718d650")
+ (property "Reference" "U6" (at 256.54 72.39 0) (effects (font (size 1.27 1.27)))) (property "Value" "TPS22992SRXNR" (at 256.54 74.93 0) (effects (font (size 1.27 1.27))))
+ (property "Footprint" "EMBER_Payload:TI_RXN0008A_WQFN8" (at 256.54 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "https://www.ti.com/lit/ds/symlink/tps22992.pdf" (at 256.54 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Description" "6 A load switch with short-circuit protection, slew control and QOD" (at 256.54 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "MPN" "TPS22992SRXNR" (at 256.54 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Manufacturer" "Texas Instruments" (at 256.54 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "MFG P/N" "TPS22992SRXNR" (at 256.54 86.36 0) (effects (font (size 1.27 1.27)) (hide yes)))
+ (pin "1" (uuid "b3c7be28-ee80-52e9-9cc0-e388c5a9ceae"))(pin "2" (uuid "3ec9f6b6-d59b-54fa-ae43-15b8aa77d938"))(pin "3" (uuid "8de9711c-9e56-5626-8c68-b119048d1e63"))(pin "4" (uuid "0ffbec38-1b33-5a8c-b6ee-32f92f96f2f8"))(pin "5" (uuid "3de87963-12a9-5858-a022-d2a70e811673"))(pin "6" (uuid "5b7f9ae5-954a-5ae7-a7f8-3050c6a9a2ab"))(pin "7" (uuid "d4ab609f-1841-52d0-8e07-56e13bfa9fc9"))(pin "8" (uuid "bb09fc32-c6af-5417-9daf-b4bcbbb4648c"))
+ (instances
 			(project "payload_compute_20261124"
 				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/1f244158-5991-4224-8258-98ca8ca8a06b"
 					(reference "U6")
 					(unit 1)
 				)
 			)
-		)
-	)
+		))
 	(symbol
 		(lib_id "power:VCC")
 		(at 238.76 63.5 0)

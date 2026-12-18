@@ -18,17 +18,18 @@ HIGH = divider(0.816, 0.001)
 FLOOR = 3.135  # Provisional screen only, pending PCIe card limits.
 # Hot mV/A, 0.1 mm mesh. Wi-Fi feed response to sink currents at
 # U6, CAN and one of three cameras. Cameras have the same transfer to U6.
-TRANSFER = (23.7536, 22.3346, 22.2416)
+TRANSFER = (11.9989, 10.6434, 10.5483)
 # 0.08 mm mesh for AON (source to U19 minus source to feedback).
-AON = (4.6262 - 0.4795) / 2.5
-FAR = 7.4828  # mV/A at far pair, equal split between the four terminals
+AON = (5.6409 - 0.8861) / 2.5
+INPUT = 0.7648  # mV/A at U6.2 from the two input vias
+FAR = 7.5861  # mV/A at far pair, equal split between the four terminals
 
 
 def socket(wifi, reserve, cameras, u6, u19=6, copper=1, supply=LOW):
     """V at J1.2/4 referred to regulator ground, mOhm, A, V."""
     total = wifi + reserve + cameras
     plane = sum(k * i for k, i in zip(TRANSFER, (wifi, reserve, cameras)))
-    loss_mv = (AON * total + plane + FAR * wifi) * copper
+    loss_mv = (AON * total + plane + (INPUT + FAR) * wifi) * copper
     return supply - (loss_mv + u19 * total + u6 * wifi) / 1000
 
 
@@ -68,18 +69,29 @@ def main():
     for step in (.5, .9, 1, 1.9):
         print('Step (A), Eq. 12 effective uF at 6 V for 50 mV',
               step, 3.96 * step ** 2 / (.05 * min(NOM, 6 - NOM)))
-    print('Far pair voltage at U6 resistance 0/90/150/200 mOhm (V)')
+    print('Far pair voltage at U6 resistance 8.7/12/15 mOhm (V)')
     for i in [(1, 0, 0), (1, .6, 0), (1, .6, .9)]:
-        print(i, [round(socket(*i, r), 4) for r in (0, 90, 150, 200)])
+        print(i, [round(socket(*i, r), 4) for r in (8.7, 12, 15)])
     print('Nominal 2.5 A example (V)', socket(
-        1, .6, .9, 90, 3.9, 15 / (18 * 1.2358), NOM))
-    for label, aon, carrier in [('saved', 4.6262 - .4795, 57.3902),
-                                ('concept', 5.0359 - .5954, 34.3305)]:
-        remaining = (LOW - FLOOR) * 1000 - aon - carrier - 6 * 2.5 - FAR
-        print(label, 'U6 budget before/after 40 mV allowance (mOhm)',
-              remaining, remaining - 40)
-    print('RC time to 10% (us), carrier, 1.8 V, Wi-Fi with VIN sustained')
-    print([r * c * log(10) for r, c in [(1.5, 15.3), (10, 2.3), (24, 10)]])
+        1, .6, .9, 8.7, 3.9, 15 / (18 * 1.2358), NOM))
+    # Full 0.08 mm mesh result, independent of the sensitivity coefficients.
+    print('Before (V), no allowance for input surface copper')
+    for u6 in (90, 150, 200):
+        print(u6, LOW - (4.6262 - .4795 + 15 + 57.3902 + u6 + 7.4828) / 1000)
+    for v in (LOW, divider(.784, -.0035)):
+        print('AON input, CAN and camera supply vias (V)', v,
+              [v - (AON * 2.5 + 15 + d) / 1000
+               for d in [26.7257, 34.4753, 35.078, 33.4785]])
+        for u6 in (8.7, 12, 15):
+            for branch in (1.4207, FAR, 14.2935):
+                mv = AON * 2.5 + 15 + 27.8233 + INPUT + u6 + branch
+                j1 = v - mv / 1000
+                margin = 1000 * (j1 - FLOOR)
+                print('U6, outer loss, J1 (V), margin (mV), after 40 mV',
+                      u6, branch, round(j1, 6), round(margin, 2),
+                      round(margin - 40, 2))
+    print('RC time to 10% (us), carrier, 1.8 V, Wi-Fi with bias sustained')
+    print([r * c * log(10) for r, c in [(1.5, 15.3), (10, 2.3), (25, 10)]])
 
 
 if __name__ == '__main__':

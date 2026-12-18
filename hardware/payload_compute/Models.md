@@ -10,7 +10,7 @@ Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Al
 kicad-cli pcb export step --no-dnp -o PAYLOAD.step payload_compute_20261124.kicad_pcb
 ```
 
-The KiCad 10.0.0 export matched the placement list by reference for **148 of 148 fitted positions**, including both bottom capacitors. Of these, 138 use standard KiCad shapes and 10 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
+The KiCad 10.0.0 export matched the placement list by reference for **149 of 149 fitted positions**, including both bottom capacitors. Of these, 138 use standard KiCad shapes and 11 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
 
 ## Model sources
 
@@ -22,14 +22,17 @@ The KiCad 10.0.0 export matched the placement list by reference for **148 of 148
 | U19 | Original simplified [TI TPS22990](https://www.ti.com/lit/ds/symlink/tps22990.pdf) model from DML0010A drawing 4222524/A. Nominal 2.0 × 3.0 mm body, maximum height 0.8 mm. |
 | C39, C42, C54, R35 | KiCad 1210 capacitors and 0603 resistor. The capacitor model height is 2.5 mm. |
 | U1, U3, U5, U11, U13–U16, U20, U21 | KiCad SOT-23-5 or SOT-23-6 according to pin count. |
-| U2, U6, U7, U12, U17, U22 | KiCad TSOT-23-6, SC-70-6 (U6 and U7), UQFN-10, VSSOP-8 and SOIC-8 respectively. |
+| U6 | Original simplified [TI RXN0008A](https://www.ti.com/lit/ds/symlink/tps22992.pdf#page=28) clearance envelope, maximum 1.35 × 1.35 × 0.80 mm. Approximate contacts. Verify 0.4 mm pitch, pin 1 at upper right on the board, 0.04 mm per-side mask expansion and 1:1 paste against the assembly process. |
+| U2, U7, U12, U17, U22 | KiCad TSOT-23-6, SC-70-6 (U7), UQFN-10, VSSOP-8 and SOIC-8 respectively. |
 | J1, J3–J6 | Existing project models for TE 2199230-4, TE 2309413-1 and Amphenol SFW15R-1STE1LF. |
 
 The three original models are for fit review. Check the drawings for terminal detail, land patterns, paste and tolerances. In particular, review U18 corner lands and the U19 exposed pad and joined output before approving a stencil.
 
 ## Fit and remaining decisions
 
-The shared reset revision covers all 148 fitted references. Across 10,878 bounding-box pairs, the 20 overlapping pairs are a subset of the C54 assembly. Removing R29 eliminated its box overlap with J3. No retained footprint, model or placement changed. The earlier solid check found only H1 and H2 touching, with zero common volume. The current comparison checked bounding boxes only.
+The new U6 and C66 boxes clear one another by 0.705 mm. Across 11,026 bounding-box pairs, the same 20 overlaps remain as at the shared reset checkpoint. This check excludes mating hardware.
+
+The shared reset revision covered all 148 fitted references. Across 10,878 bounding-box pairs, the 20 overlapping pairs are a subset of the C54 assembly. Removing R29 eliminated its box overlap with J3. No retained footprint, model or placement changed. The earlier solid check found only H1 and H2 touching, with zero common volume. The current comparison checked bounding boxes only.
 
 - **C54** has 0.705 mm nominal bounding-box clearance to C49 and C50, 1.345 mm to L2 and 1.405 mm to J3. No other part intersects the box of C54 or any of the three shifted capacitors. These are nominal model separations. Verify body tolerances and the installed module. C49, C50 and C52 moved in Y by +0.304, −0.210 and +0.309 mm respectively. C49, C54 and J3 carry their references on F.Fab. J3 itself stayed fixed.
 - **J2** moved from (166.30, 148.60) to (166.30, 147.35) mm at pin 1. The previous housing extended 0.56 mm past the straight lower edge. The nominal housing is now about 0.68 mm inside the outline at the closest point near the curved cutout. The fabrication outline, silk and courtyard now follow the housing. The only track edit shortened the 0.60 mm wide fan supply by 1.25 mm. Pin 1 connects to In1.Cu and In4.Cu. Pins 3 and 4 remain unused.
@@ -47,4 +50,4 @@ KiCad 10.0.0 reported six overlaps before the courtyard update and none afterwar
 | MH1–MH4 | The shared round mounting pad uses a 3.40 mm front radius as on the [EPS stack holes](../eps/kicad/libraries/Ember_Stack.pretty/MountingHole_3.18mm_Plated_6.35mmPad_RoundCourtyard.kicad_mod). A 3.675 mm rear radius reserves space on the opposite face. | The 3.18 mm drill and 6.35 mm pad remain unchanged. MH1 and MH2 centers are 3.556 mm from H2’s nominal body. The nearest front courtyard boundaries are 0.055 mm apart. Check actual washers, fastener offset and assembly tolerances. |
 | J1, J3 | Only the J1 boundary facing J3 moved, by 0.274 mm. The two front courtyards have a 0.125 mm gap. | The [TE 2199230-4](https://www.te.com/en/product-2199230-4.html) body spans 21.9 mm. Its revised boundary still extends 0.75 mm beyond the body and outer pad edge toward J3. J3 is unchanged. |
 
-These dimensions describe this placement. The shared header courtyard has no lateral allowance beyond the spacer. Recheck exterior space when moving nearby parts, and verify the hardware stack before ordering. The 11 Gerbers and two drill files matched the previous J2-inset revision except for creation timestamps. The position CSV matched byte for byte. See the [board review status](README.md#review-status) for schematic and power qualification.
+These dimensions describe this placement. The shared header courtyard has no lateral allowance beyond the spacer. Recheck exterior space when moving nearby parts, and verify the hardware stack before ordering. At the courtyard checkpoint, the 11 Gerbers and two drill files matched the previous J2-inset revision except for creation timestamps. The position CSV matched byte for byte. See the [board review status](README.md#review-status) for schematic and power qualification.
