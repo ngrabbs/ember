@@ -18,7 +18,7 @@ The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.m
 
 - **Routing** — KiCad 10.0.0 reported zero opens and zero schematic parity differences after zone refill with all track errors enabled. Six courtyard overlaps remain around H1/H2, MH1/MH2 and J1/J3. Check the mating hardware and clearances before fabrication.
 - **Schematic** — ERC reported three four-way junctions, four pin-type conflicts at U7, U18 and U19, and two wire endpoint warnings. Review these before release.
-- **3D assembly** — The fitted STEP export contains 124 of 148 populated parts. H1, H2, J2, C39, C42, R35, U1–U3, U5–U7 and U11–U22 lack models. J1 and J3–J6 use local STEP files. Mounting holes, test pads and unpopulated C51 and R53 are excluded from the fitted count.
+- **3D assembly** — All 148 fitted references appear in the [STEP assembly review](Models.md). J2, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. Regenerate fabrication and placement files from this revision.
 - **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
 
 ### Earlier prototype

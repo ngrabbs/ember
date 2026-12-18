@@ -1,0 +1,39 @@
+# PAYLOAD compute assembly review
+
+[KiCad project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) · [Top view](review/Top3D.png) · [Bottom view](review/Bottom3D.png)
+
+![PAYLOAD compute with the two stack headers at left, module socket in the center and the fan header at the lower edge](review/Top3D.png)
+
+Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Alt+3**. Check `KICAD10_3DMODEL_DIR` if standard packages are missing. From the [project directory](kicad/payload_compute_20261124/), export the fitted board with
+
+```sh
+kicad-cli pcb export step --no-dnp -o PAYLOAD.step payload_compute_20261124.kicad_pcb
+```
+
+The KiCad 10.0.0 export matched the placement list by reference for **148 of 148 fitted positions**, including both bottom capacitors. Of these, 138 use standard KiCad shapes and 10 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
+
+## Model sources
+
+| Positions | Model and scope |
+| --- | --- |
+| H1, H2 | Unchanged [Samtec ESQ-126-39-G-D](https://www.samtec.com/products/esq-126-39-g-d) by CADENAS / PARTsolutions, [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). [Source and attribution](../comms/kicad/lib/3dmodels/README.md). The project copy has SHA-256 `74b4283cfed5c8c78ba292e10f46646105e2a2c046924ea6af4397359437c229`. KiCad applies rotation (−90°, 0°, −90°) and Z offset +2.54 mm. |
+| J2 | Original simplified ACES 50275-00471-003 model from [50275 Rev N, sheet 1](https://www.acesconn.com/upload/product_file/50275-xxxxx-xxx-aces%20rev-N.pdf). Nominal 6.73 × 3.20 mm housing, maximum installed height 4.30 mm, 1.25 mm pitch and 2.30 mm tails. The packaging cover is omitted. Contact tips and latch details are approximate. |
+| U18 | Original simplified [TI TPS543620](https://www.ti.com/lit/ds/symlink/tps543620.pdf) model from RPY0014A drawing 4225171/D. Nominal 3.0 × 2.5 mm body, maximum height 1.0 mm. |
+| U19 | Original simplified [TI TPS22990](https://www.ti.com/lit/ds/symlink/tps22990.pdf) model from DML0010A drawing 4222524/A. Nominal 2.0 × 3.0 mm body, maximum height 0.8 mm. |
+| C39, C42, R35 | KiCad 1210 capacitors and 0603 resistor. The capacitor model height is 2.5 mm. |
+| U1, U3, U5, U11, U13–U16, U20, U21 | KiCad SOT-23-5 or SOT-23-6 according to pin count. |
+| U2, U6, U7, U12, U17, U22 | KiCad TSOT-23-6, SC-70-6 (U6 and U7), UQFN-10, VSSOP-8 and SOIC-8 respectively. |
+| J1, J3–J6 | Existing project models for TE 2199230-4, TE 2309413-1 and Amphenol SFW15R-1STE1LF. |
+
+The three original models are for fit review. Check the drawings for terminal detail, land patterns, paste and tolerances. In particular, review U18 corner lands and the U19 exposed pad and joined output before approving a stencil.
+
+## Fit and remaining decisions
+
+The STEP check screened all 10,878 pairs of fitted parts. Of 21 pairs with intersecting bounding boxes, only H1 and H2 touched. Their common volume was zero. After moving J2, its bounding box remained clear of every other component. The other 147 placements and their models were unchanged from the collision check.
+
+- **J2** moved from (166.30, 148.60) to (166.30, 147.35) mm at pin 1. The previous housing extended 0.56 mm past the straight lower edge. The nominal housing is now about 0.68 mm inside the outline at the closest point near the curved cutout. The fabrication outline, silk and courtyard now follow the housing. The only track edit shortened the 0.60 mm wide fan supply by 1.25 mm. Pin 1 connects to In1.Cu and In4.Cu. Pins 3 and 4 remain unused.
+- **Fan assembly** needs a finished-hole check. The board specifies 0.64 mm versus 0.50 mm in the ACES layout. The nominal rectangular lead diagonal is about 0.47 mm and the independent upper dimension limits give about 0.58 mm. Check lead corner geometry, plating tolerance, solder fill, mating access and the placement origin with the assembler before changing drill size.
+- **H1 and H2** meet at the spacer faces with zero modeled common volume. A section through the PCB verified all 104 stack tails and four J2 pins within 0.001 mm of the hole centers. Nominal H2 body clearance to the nearest MH1/MH2 copper is about 0.38 mm. Verify real paired sockets, screw heads, washers, and tail protrusion under the board.
+- **J1 and J3** have 1.35 mm between the modeled bounding boxes along X and about 1.47 mm between the nearest modeled surfaces. Check the installed cards, latch travel and insertion paths. The sockets alone cannot establish these clearances.
+
+The six existing courtyard overlaps remain visible in DRC. No exclusions were added. See the [board review status](README.md#review-status) for schematic and power qualification.
