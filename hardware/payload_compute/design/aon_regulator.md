@@ -1,7 +1,7 @@
 # AON regulator prototype
 
 > 2026-10-05: this accepted core is now captured in the separate
-> [real prototype stage](../kicad/payload_compute_rev_next/README.md).
+> [archived prototype stage](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/README.md).
 > The standalone evidence below remains the original study record.
 
 2026-10-04. Standalone schematic implemented and exported through Konnect;

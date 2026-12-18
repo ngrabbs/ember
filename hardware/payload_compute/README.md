@@ -3,28 +3,30 @@
 ## Layout
 
 - `design/`: payload design concepts and constraints
-- `kicad/`: KiCad projects, including the converted Altium carrier
+- `kicad/`: one active KiCad 10 project and its libraries
 - `altium/`, `altium-carlos/`: local-only Altium sources — **not tracked**
 - `bringup/`: validation plans and logs
 - `releases/`: build-ready release packages
 
 ## Board source status
 
-Open the [November 24 PAYLOAD compute project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) for the current placement and routing work. It uses the EPS-switched VBAT feed, local 5 V and 3.3 V converters, and CAN A for the Jetson shutdown request. The project includes its custom symbols, footprints, and connector STEP models.
+Open the [PAYLOAD compute project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) with the KiCad 10 standard libraries installed. Keep the project-local libraries and connector STEP files alongside the project.
+
+The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.md) on H2.45 and H2.46. H2.29–32 provide the ground return. The carrier generates 5 V and 3.3 V locally. CAN A on H1.1 and H1.3 carries the Jetson shutdown request before EPS switches off the feed.
+
+### Review status
+
+- **Routing** — KiCad 10.0.0 reported zero opens and zero schematic parity differences after zone refill with all track errors enabled. Six courtyard overlaps remain around H1/H2, MH1/MH2 and J1/J3. Check the mating hardware and clearances before fabrication.
+- **Schematic** — ERC reported three four-way junctions, four pin-type conflicts at U7, U18 and U19, and two wire endpoint warnings. Review these before release.
+- **3D assembly** — The fitted STEP export contains 124 of 148 populated parts. H1, H2, J2, C39, C42, R35, U1–U3, U5–U7 and U11–U22 lack models. J1 and J3–J6 use local STEP files. Mounting holes, test pads and unpopulated C51 and R53 are excluded from the fitted count.
+- **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
 
 ### Earlier prototype
 
-The [earlier prototype project](kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro)
-now contains the root hierarchy, AON supply, reset/run core, three limited
-reverse-blocking bootstrap feeds, startup mode/source locks, live IHU
-permission and external watchdog/reset qualification. Raw-source and main-bus
-qualification, USB PD and main admissions remain upcoming capture stages.
-The source-choice outputs do not yet establish safe power admission.
-See [stage evidence and open boundaries](kicad/payload_compute_rev_next/README.md).
-Review the [current six-sheet schematic PDF](kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf).
+The [archived six-sheet prototype](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro), [stage evidence](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/README.md) and [review PDF](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf) remain available in Git history. The following studies describe earlier architectures and their original test scope.
 
-Use the [next-carrier schematic baseline](design/schematic_start.md):
-power/source control, STM32 dual CAN, module/camera interfaces, debug and
+The [earlier schematic baseline](design/schematic_start.md) records the original scope.
+Power/source control, STM32 dual CAN, module/camera interfaces, debug and
 portable-bench operation are defined for staged prototype capture. The
 converted carrier remains a reference, not the accepted new circuit.
 
@@ -193,7 +195,7 @@ Student-lab power/access baseline:
   triple Jetson acquisition and Jetson trigger driver support remain validation
   gates. Detailed contracts and open hardware gates are in the baseline above.
 
-`kicad/cubesat_orin_nano_carrier` is the converted Jetson Orin Nano carrier:
+The [archived Jetson Orin Nano conversion](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/cubesat_orin_nano_carrier.kicad_pro) contains
 87 footprints, a flat 4-page schematic (root + `Cameras`, `M2_USB_UART`,
 `SODIMM_Power`), 650 track segments — mostly the PCIe escape from J1. Board
 design in this repo is KiCad-only per
@@ -201,7 +203,7 @@ design in this repo is KiCad-only per
 the Altium trees are kept locally as the conversion source and are ignored by
 git (see the Altium block in the root `.gitignore`).
 
-## Mechanical — CSKB / PC/104 envelope
+## Historical mechanical record for the converted carrier
 
 The outline, mounting holes and H1/H2 positions are held **identical** to
 `AMSAT/sdrb/hardware/pcb-variants/sdrb-cskb`, which is the reference that was
