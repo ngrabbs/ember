@@ -37,6 +37,8 @@ At [the ERC checkpoint](https://github.com/ngrabbs/ember/commit/73f8048e78e174dc
 
 **5 V supply.** C54 restores the ninth 47 µF capacitor between C52 and C55. The board and schematic now agree on 154 electrical components, 408 nets and 911 pin assignments. All previous assignments remain intact. The [5 V supply review](FiveVolt.md) identifies the low-battery load step and startup measurements required before release.
 
+**3.3 V supply.** The [3.3 V review](ThreeVolt.md) flags the AON reset edge and Wi-Fi voltage margin. It compares the saved carrier plane with a wider feed and gives a bench test sequence. Both fixes remain pending.
+
 ### Earlier prototype
 
 The [archived six-sheet prototype](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro), [stage evidence](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/README.md) and [review PDF](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf) remain available in Git history. The following studies describe earlier architectures and their original test scope.
