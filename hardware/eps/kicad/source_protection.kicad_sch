@@ -5721,11 +5721,9 @@
 		(lib_id "Device:L")
 		(at 66.04 60.96 90)
 		(unit 1)
-		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(in_pos_files yes)
 		(dnp no)
 		(uuid "5963b892-9310-4df7-9483-1447add024ac")
 		(property "Reference" "L3"
@@ -5748,7 +5746,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Inductor_SMD:L_Coilcraft_XAL1010-XXX"
+		(property "Footprint" "Ember_EPS_Power:L_Top-Flight_THTFA1006_10x11.3mm"
 			(at 66.04 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -5759,7 +5757,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.coilcraft.com/getmedia/dd74e670-e705-456a-9a69-585fe02eaf3c/xal1010.pdf"
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/2099f4469002344bdacbcce09dc75bfe.pdf?productCode=C55138261"
 			(at 66.04 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -5781,7 +5779,17 @@
 				)
 			)
 		)
-		(property "Current" "17.5 A RMS / 20 C rise reference"
+		(property "Current" "17.2 A RMS (40 C rise)"
+			(effects
+				(font
+					(size 0.5 0.5)
+					(face "Arial")
+				)
+			)
+			(at 66.04 64.135 90)
+			(do_not_autoplace yes)
+		)
+		(property "MFG P/N" "THTFA1006D4R7MT"
 			(at 66.04 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -5792,7 +5800,7 @@
 				)
 			)
 		)
-		(property "MFG P/N" "XAL1010-472MED"
+		(property "PackageSize" "10.5x11.8x6mm max"
 			(at 66.04 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -5803,7 +5811,7 @@
 				)
 			)
 		)
-		(property "PackageSize" "10.5x11.8x10mm max"
+		(property "Qualification" "Ground demo trial. Check 2.5uH minimum at 16.77A, winding temperature and assembly process."
 			(at 66.04 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -5814,18 +5822,7 @@
 				)
 			)
 		)
-		(property "Qualification" "Require >=2.5uH through bounded fault; hot qualification open"
-			(at 66.04 60.96 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Saturation Current" "25.4 A typical / 30% drop at 25 C"
+		(property "Saturation Current" "25 A typ at 30% drop, 25 C"
 			(at 66.04 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -5847,6 +5844,8 @@
 				)
 			)
 		)
+		(body_style 1)
+		(in_pos_files yes)
 		(pin "1"
 			(uuid "7177d59a-eda1-4cf5-bda1-5676b23fc710")
 		)
