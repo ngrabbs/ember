@@ -15,12 +15,12 @@ while keeping explicit release gates for untested hardware and software.
 
 ## Captured stages
 
-The new [payload_compute_rev_next project](../kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro)
+The archived [payload_compute_rev_next project](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro)
 contains the real root hierarchy, AON regulator, reset/run-control core,
 three independent limited/reverse-blocking bootstrap feeds, startup mode
 sampling, immutable one-hot source choice, live IHU permission and external
 watchdog/reset qualification.
-[Stage evidence and open interfaces](../kicad/payload_compute_rev_next/README.md)
+[Stage evidence and open interfaces](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/README.md)
 record bounded verification for each stage. Coordinated connector/fuse/TVS
 entry protection, USB PD negotiation, raw-source/main-bus voltage qualification,
 main admissions and physical buck/Jetson enable interfaces are still unbuilt.
@@ -31,7 +31,7 @@ The [bootstrap input and restart contract](bootstrap_input_contract.md) defines
 initial USB current, reduced-startup limits and complete-power-loss recovery.
 The converted carrier and disposable studies remain intact.
 
-The [stage3 six-sheet review PDF](../kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf)
+The [stage3 six-sheet review PDF](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf)
 shows the captured mode/source/watchdog circuits. Exported-gate checks cover
 all 256 mode/source/permission combinations; open future interfaces and
 conditional electrical qualification remain recorded in the project evidence.

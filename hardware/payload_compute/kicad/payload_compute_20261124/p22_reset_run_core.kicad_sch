@@ -1921,7 +1921,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "JETSON AUTO-ON AND CAN-INITIATED SHUTDOWN\nEPS applies VBAT. Valid supplies and the RC delay clock U105 to assert POWER_EN.\nIHU requests Linux shutdown over CAN. Jetson SHUTDOWN_REQ clears U105 and drops POWER_EN.\nReleasing SHUTDOWN_REQ alone does not restart the module. Cycle EPS VBAT for a normal restart.\nIHU cuts VBAT after shutdown. Measure the required wait and minimum off-time on the bench."
+	(text "JETSON AUTO-ON AND CAN-INITIATED SHUTDOWN\nEPS applies VBAT. U14 and U18 release U4A. The RC delay clocks U17 to assert POWER_EN.\nIHU requests Linux shutdown over CAN. Jetson SHUTDOWN_REQ clears U17 and drops POWER_EN.\nReleasing SHUTDOWN_REQ alone does not restart the module. Cycle EPS VBAT for a normal restart.\nIHU cuts VBAT after shutdown. Measure the required wait and minimum off-time on the bench."
 		(exclude_from_sim no)
 		(at 27.94 237.998 0)
 		(effects
@@ -1931,12 +1931,6 @@
 			(justify left bottom)
 		)
 		(uuid "1d7a6c91-0fad-41bd-9813-832ea17ca386")
-	)
-	(junction
-		(at 121.92 143.51)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "1972f42a-89e3-4e82-a54f-2e34ab1edfa0")
 	)
 	(junction
 		(at 317.5 133.35)
@@ -1973,12 +1967,6 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "83c12348-caaa-492f-b5da-14366c9a1a9a")
-	)
-	(junction
-		(at 114.3 143.51)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "9f4eadda-514f-4970-be9c-a7e88c0b3b61")
 	)
 	(junction
 		(at 191.77 158.75)
@@ -2046,15 +2034,108 @@
 		)
 		(uuid "0d2316a8-008c-4d35-af0e-b2a78cfc8e83")
 	)
+	(junction
+		(at 191.77 120.65)
+		(diameter 0)
+		(uuid "6ca25daf-834e-471b-9f95-faac0d17933a")
+	)
+	(junction
+		(at 191.77 162.56)
+		(diameter 0)
+		(uuid "27158180-4709-4c2f-92c4-e95476afcf0b")
+	)
 	(wire
 		(pts
-			(xy 121.92 129.54) (xy 176.53 129.54)
+			(xy 176.53 129.54)
+			(xy 175.26 129.54)
 		)
-		(stroke
-			(width 0)
-			(type default)
+		(uuid "6d4b801b-585b-4556-b18b-1fa01b5a2c1e")
+	)
+	(wire
+		(pts
+			(xy 175.26 129.54)
+			(xy 175.26 120.65)
 		)
-		(uuid "0fed0155-0ad9-4575-b402-74bbc82038ed")
+		(uuid "214ac9dd-f783-467f-b60a-e167b25e7129")
+	)
+	(wire
+		(pts
+			(xy 175.26 120.65)
+			(xy 191.77 120.65)
+		)
+		(uuid "3ad07223-6255-4a43-a657-f1157399e4b2")
+	)
+	(wire
+		(pts
+			(xy 191.77 116.84)
+			(xy 191.77 120.65)
+		)
+		(uuid "92f86e03-8c23-471e-9933-e5dd8f2c0c83")
+	)
+	(wire
+		(pts
+			(xy 191.77 120.65)
+			(xy 191.77 124.46)
+		)
+		(uuid "341663cb-e95a-4352-92f8-cd40bff11b83")
+	)
+	(wire
+		(pts
+			(xy 176.53 171.45)
+			(xy 175.26 171.45)
+		)
+		(uuid "fad1ca2c-53f4-4efc-93dd-84cc6d667105")
+	)
+	(wire
+		(pts
+			(xy 175.26 171.45)
+			(xy 175.26 162.56)
+		)
+		(uuid "55f2eee2-74d9-4671-aefe-70cc0f4204f2")
+	)
+	(wire
+		(pts
+			(xy 175.26 162.56)
+			(xy 191.77 162.56)
+		)
+		(uuid "dd90e904-5008-4673-a1e5-ec9f6e359199")
+	)
+	(wire
+		(pts
+			(xy 191.77 158.75)
+			(xy 191.77 162.56)
+		)
+		(uuid "9b084026-5667-4a28-9f5b-ea2d70b5a0e2")
+	)
+	(wire
+		(pts
+			(xy 191.77 162.56)
+			(xy 191.77 166.37)
+		)
+		(uuid "0bd4ea58-608a-44b7-a6fd-82ed3082bbdc")
+	)
+	(global_label "MAIN5V_PG_RAW"
+		(shape bidirectional)
+		(at 114.3 143.51 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "bcdfc93c-a81d-4731-9ff7-a5f0b62aa72c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 133.35 143.256 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
 	)
 	(wire
 		(pts
@@ -2068,13 +2149,10 @@
 	)
 	(wire
 		(pts
-			(xy 231.14 137.16) (xy 234.95 137.16)
+			(xy 223.52 130.81)
+			(xy 233.68 130.81)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "195196f4-9aad-44db-9dd2-9ebe58f94a85")
+		(uuid "b4648368-2cc8-4160-8091-7d5a0966f94f")
 	)
 	(wire
 		(pts
@@ -2108,16 +2186,6 @@
 	)
 	(wire
 		(pts
-			(xy 121.92 171.45) (xy 121.92 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1c6eb6f0-8024-4130-a15d-2a6829dddf63")
-	)
-	(wire
-		(pts
 			(xy 69.85 146.05) (xy 66.04 146.05)
 		)
 		(stroke
@@ -2138,13 +2206,10 @@
 	)
 	(wire
 		(pts
-			(xy 223.52 130.81) (xy 231.14 130.81)
+			(xy 231.14 137.16)
+			(xy 233.68 137.16)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "28512186-907a-4e4b-8b94-6ea69f895173")
+		(uuid "b14e3f8a-7d73-44b3-aed1-1ede430a1595")
 	)
 	(wire
 		(pts
@@ -2235,16 +2300,6 @@
 			(type default)
 		)
 		(uuid "421548e9-339a-49c7-af6b-76b8ab6ee4ed")
-	)
-	(wire
-		(pts
-			(xy 191.77 158.75) (xy 191.77 166.37)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "426bf0b2-d0c7-465c-9cbf-b02115db1f83")
 	)
 	(wire
 		(pts
@@ -2408,16 +2463,6 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 143.51) (xy 114.3 140.97)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "76119de0-f641-4559-933f-b202ef00e761")
-	)
-	(wire
-		(pts
 			(xy 269.24 158.75) (xy 292.1 158.75)
 		)
 		(stroke
@@ -2438,26 +2483,6 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 133.35) (xy 114.3 130.81)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8317842b-3e53-4a53-97e7-a30d2cfda87c")
-	)
-	(wire
-		(pts
-			(xy 121.92 129.54) (xy 121.92 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8438466f-d8b4-4010-9dea-ab1be900f5a4")
-	)
-	(wire
-		(pts
 			(xy 208.28 134.62) (xy 208.28 137.16)
 		)
 		(stroke
@@ -2475,16 +2500,6 @@
 			(type default)
 		)
 		(uuid "94182856-7c91-4cb7-999d-00741a7cd38e")
-	)
-	(wire
-		(pts
-			(xy 191.77 124.46) (xy 191.77 116.84)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a2200058-2088-4f5c-b584-4520db5021d0")
 	)
 	(wire
 		(pts
@@ -2528,16 +2543,6 @@
 	)
 	(wire
 		(pts
-			(xy 121.92 143.51) (xy 114.3 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bc5f9fba-34ad-4587-8087-d7a1ef17b52a")
-	)
-	(wire
-		(pts
 			(xy 191.77 144.78) (xy 191.77 147.32)
 		)
 		(stroke
@@ -2545,16 +2550,6 @@
 			(type default)
 		)
 		(uuid "bd6e7f8f-8375-4f29-a650-2bc85f4f7b9f")
-	)
-	(wire
-		(pts
-			(xy 121.92 171.45) (xy 176.53 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c182d11f-d69b-490c-bc6b-5447ca880ce6")
 	)
 	(wire
 		(pts
@@ -2618,13 +2613,22 @@
 	)
 	(wire
 		(pts
-			(xy 231.14 130.81) (xy 231.14 137.16)
+			(xy 233.68 130.81)
+			(xy 233.68 137.16)
 		)
-		(stroke
-			(width 0)
-			(type default)
+		(uuid "3d0263ab-d240-4c53-ab49-20cbfe963e67")
+	)
+	(wire
+		(pts
+			(xy 233.68 137.16)
+			(xy 234.95 137.16)
 		)
-		(uuid "d7c39f4e-8b80-4137-9b78-2a7260b13bbf")
+		(uuid "8d1ff686-e3d4-45a7-84a5-566894b88db5")
+	)
+	(junction
+		(at 233.68 137.16)
+		(diameter 0)
+		(uuid "a7201d62-b5a0-4bae-823a-ed15a7ef2b9b")
 	)
 	(wire
 		(pts
@@ -2715,26 +2719,6 @@
 			(justify left bottom)
 		)
 		(uuid "539c466e-0e8b-421d-8d11-07e5fd75713f")
-	)
-	(label "AON_POR_N"
-		(at 101.6 143.51 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "5656294a-3d04-4d92-9922-cf797da07e7d")
-	)
-	(label "AON_POR_N"
-		(at 166.37 171.45 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "8921c47f-db75-4ae9-9f43-592a891dbd82")
 	)
 	(label "MODULE_CLEAR_N"
 		(at 288.29 158.75 180)
@@ -4151,259 +4135,6 @@
 			(project "payload_compute_20261124"
 				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/b6b3b1be-c0f8-4248-9cc4-ab93f67f9808"
 					(reference "#PWR0143")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:VCC")
-		(at 114.3 130.81 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "5de69e48-896e-4b52-8e29-33da236079a9")
-		(property "Reference" "#PWR0132"
-			(at 114.3 134.62 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "3V3_AON"
-			(at 114.3 127.254 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 114.3 130.81 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 114.3 130.81 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"VCC\""
-			(at 114.3 130.81 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "a1883e6a-7037-42b7-9aa4-7478478e9b54")
-		)
-		(instances
-			(project "payload_compute_20261124"
-				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/b6b3b1be-c0f8-4248-9cc4-ab93f67f9808"
-					(reference "#PWR0132")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R_US")
-		(at 114.3 137.16 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "61be1d02-f00f-4d65-843f-0eb755e98c3f")
-		(property "Reference" "R29"
-			(at 115.57 134.366 0)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(face "Arial")
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 115.57 135.89 0)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(face "Arial")
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor, US symbol"
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "MFG P/N" "TNPW060310K0BEEA"
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "Vishay"
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "PackageSize" "0603"
-			(at 118.75 139.7 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(face "Arial")
-					(size 0.5 0.5)
-				)
-				(justify left)
-			)
-		)
-		(property "Power" "0.110W at70C standard125C-film mode, derate"
-			(at 118.75 142.24 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(face "Arial")
-					(size 0.5 0.5)
-				)
-				(justify left)
-			)
-		)
-		(property "Qualification" "Preserve existing TOTAL allocation fields; initial tolerance is separate. | PCB assembly, body temperature and applicable pulse qualification remain; this is schematic selection, not fabrication release. | Family ordering/range verified from primary tables; distributor stock is not a design gate. | TNPW stock0603 and1206 lands fall between manufacturer IPC7351/IEC61188 reflow examples; P0603 variants retain full minimum terminal overlap but are not claimed exact manufacturer lands."
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "SourcingEvidence" "Vishay_TNPW_e3_28758.pdf pp2..4 Rev10-Apr-2026"
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "TCR" "+/-25ppm/C"
-			(at 114.3 137.16 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Tolerance" "+/-0.1% initial"
-			(at 116.078 136.906 0)
-			(show_name no)
-			(do_not_autoplace yes)
-			(effects
-				(font
-					(face "Arial")
-					(size 0.5 0.5)
-				)
-				(justify left)
-			)
-		)
-		(pin "1"
-			(uuid "0c04a9e0-83ac-4b68-9172-551849573724")
-		)
-		(pin "2"
-			(uuid "7a0f2532-c4b7-4948-bc83-d3d15f2b23c7")
-		)
-		(instances
-			(project "payload_compute_20261124"
-				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/b6b3b1be-c0f8-4248-9cc4-ab93f67f9808"
-					(reference "R29")
 					(unit 1)
 				)
 			)

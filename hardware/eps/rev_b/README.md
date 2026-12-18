@@ -32,7 +32,7 @@ Check L2 inductance under bias, 5 V startup, ripple and load response. Check L3 
 
 The intended command path is IHU → CAN A → EPS STM32 PB15 → payload switch. The [payload circuit](../kicad/payload_power_simple.kicad_sch) takes power from `BATT_PERMITTED` through Q10 and U15. PB15 should stay low during reset. The EPS has no U15 power-good or fault readback. Verify actual output voltage during the bench test. Firmware and command validation are separate work.
 
-**Integration question** — The [November 24 carrier PCB](../../payload_compute/kicad/payload_compute_20261124/payload_compute_20261124.kicad_pcb) in the base revision uses H2.45 alone and leaves H2.46 unconnected. Confirm the current budget for a single contact or coordinate a two-contact carrier revision. CAN A uses H1.1 and H1.3 on both boards.
+The [routed PAYLOAD carrier](../../payload_compute/kicad/payload_compute_20261124/payload_compute_20261124.kicad_pcb) connects both H2.45 and H2.46 to `MAIN_STACK_IN_POS`. Verify current sharing and voltage drop at startup and peak load. Both boards use H1.1 and H1.3 for CAN A.
 
 J4 is the only pack entry. The four panel inputs J7–J10 feed the solar protection path. SW1 and SW2 are intended to open together when the RBF pin is inserted. SW1 controls the battery cutoff and SW2 controls the solar eFuse. The pack monitor and source-side bias can remain energized. See [source inhibits](../kicad/rbf_inhibits.kicad_sch) and [power connectors](../kicad/power_connectors.kicad_sch).
 

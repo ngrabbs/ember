@@ -3,28 +3,48 @@
 ## Layout
 
 - `design/`: payload design concepts and constraints
-- `kicad/`: KiCad projects, including the converted Altium carrier
+- `kicad/`: one active KiCad 10 project and its libraries
 - `altium/`, `altium-carlos/`: local-only Altium sources — **not tracked**
 - `bringup/`: validation plans and logs
 - `releases/`: build-ready release packages
 
 ## Board source status
 
-Open the [November 24 PAYLOAD compute project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) for the current placement and routing work. It uses the EPS-switched VBAT feed, local 5 V and 3.3 V converters, and CAN A for the Jetson shutdown request. The project includes its custom symbols, footprints, and connector STEP models.
+Open the [PAYLOAD compute project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) with the KiCad 10 standard libraries installed. Keep the project-local libraries and connector STEP files alongside the project.
+
+The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.md) on H2.45 and H2.46. H2.29–32 provide the ground return. The carrier generates 5 V and 3.3 V locally. CAN A on H1.1 and H1.3 carries the Jetson shutdown request before EPS switches off the feed.
+
+### Review status
+
+- **Routing** — KiCad 10.0.0 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
+- **Schematic** — KiCad 10.0.0 ERC found zero errors and zero warnings across 18 sheets. The [schematic review](#schematic-review) records the terminal models and wiring checks.
+- **3D assembly** — All 149 fitted references appear in the [STEP assembly review](Models.md). J2, U6, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. Regenerate fabrication and placement files from this revision.
+- **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
+
+### Schematic review
+
+The power-good divider, auto-on timing circuit and buck feedback network now use separate T junctions. Removing two unused wire ends between C52 and C55 leaves the 5 V and ground buses continuous. The index reflects both switched input contacts and the current component count.
+
+Each shared output has one ERC driver. These project-local pin types model the connected circuit. TI identifies the physical pins as outputs. Keep the following connections together when editing the circuit, since a passive pin type alone cannot enforce them.
+
+| Device | Required connection | KiCad electrical type |
+| --- | --- | --- |
+| U7 [TPS22919, p. 3](https://www.ti.com/lit/ds/symlink/tps22919.pdf#page=3) | Pin 5 (QOD) ties directly to pin 6 on `5V0_FAN` to use the internal discharge resistor. | Pin 6 remains a power output. Pin 5 models the discharge path as passive. |
+| U18 [TPS543620, p. 3](https://www.ti.com/lit/ds/symlink/tps543620.pdf#page=3) | SW pins 10 and 13 share a node internally. Pin 10 serves L2 and pin 13 provides the bootstrap return for C45. | Pin 10 remains an output. Pin 13 is the passive contact on that node. |
+| U19 [TPS22990, p. 3](https://www.ti.com/lit/ds/symlink/tps22990.pdf#page=3) | VOUT pins 8, 9 and 10 share the switched `3V3_CARRIER` output. | Pin 8 remains a power output. Pins 9 and 10 are passive contacts. |
+
+At [the ERC checkpoint](https://github.com/ngrabbs/ember/commit/73f8048e78e174dc5b1a2e3e4a5328dda22976ce), compared with [the courtyard revision](https://github.com/ngrabbs/ember/commit/67de649b8fa6e0a29a2829749813cb43ddadacb7), all 153 component records, 408 nets and 909 pin assignments match. Only the four electrical types above changed in the exported pin data. The PCB, ERC settings and existing ignored checks are unchanged.
+
+**5 V supply.** C54 restores the ninth 47 µF capacitor between C52 and C55. The [C54 checkpoint](https://github.com/ngrabbs/ember/commit/1b93e1ee206091533b547b2ff63de2d5648196a5) preserved the earlier assignments. The [5 V supply review](FiveVolt.md) identifies the low-battery load step and startup measurements required before release.
+
+**3.3 V supply.** The [shared reset circuit](ThreeVolt.md#shared-reset-and-power-good) reuses U4A and removes R29. R42 now matches R33. The current netlist has 154 electrical components, 408 nets and 913 pin assignments. Verify reset behavior on hardware. The [wider In3 feed and new Wi-Fi switch](ThreeVolt.md#voltage-delivered-to-the-loads) improve modeled voltage at J1. Verify the actual card, startup, shutdown and higher fault current threshold.
 
 ### Earlier prototype
 
-The [earlier prototype project](kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro)
-now contains the root hierarchy, AON supply, reset/run core, three limited
-reverse-blocking bootstrap feeds, startup mode/source locks, live IHU
-permission and external watchdog/reset qualification. Raw-source and main-bus
-qualification, USB PD and main admissions remain upcoming capture stages.
-The source-choice outputs do not yet establish safe power admission.
-See [stage evidence and open boundaries](kicad/payload_compute_rev_next/README.md).
-Review the [current six-sheet schematic PDF](kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf).
+The [archived six-sheet prototype](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next.kicad_pro), [stage evidence](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/README.md) and [review PDF](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/payload_compute_rev_next/payload_compute_rev_next-stage3.pdf) remain available in Git history. The following studies describe earlier architectures and their original test scope.
 
-Use the [next-carrier schematic baseline](design/schematic_start.md):
-power/source control, STM32 dual CAN, module/camera interfaces, debug and
+The [earlier schematic baseline](design/schematic_start.md) records the original scope.
+Power/source control, STM32 dual CAN, module/camera interfaces, debug and
 portable-bench operation are defined for staged prototype capture. The
 converted carrier remains a reference, not the accepted new circuit.
 
@@ -193,7 +213,7 @@ Student-lab power/access baseline:
   triple Jetson acquisition and Jetson trigger driver support remain validation
   gates. Detailed contracts and open hardware gates are in the baseline above.
 
-`kicad/cubesat_orin_nano_carrier` is the converted Jetson Orin Nano carrier:
+The [archived Jetson Orin Nano conversion](https://github.com/ngrabbs/ember/blob/f9da93552f68e64c8df4c16572f756c87cdc357a/hardware/payload_compute/kicad/cubesat_orin_nano_carrier.kicad_pro) contains
 87 footprints, a flat 4-page schematic (root + `Cameras`, `M2_USB_UART`,
 `SODIMM_Power`), 650 track segments — mostly the PCIe escape from J1. Board
 design in this repo is KiCad-only per
@@ -201,7 +221,7 @@ design in this repo is KiCad-only per
 the Altium trees are kept locally as the conversion source and are ignored by
 git (see the Altium block in the root `.gitignore`).
 
-## Mechanical — CSKB / PC/104 envelope
+## Historical mechanical record for the converted carrier
 
 The outline, mounting holes and H1/H2 positions are held **identical** to
 `AMSAT/sdrb/hardware/pcb-variants/sdrb-cskb`, which is the reference that was

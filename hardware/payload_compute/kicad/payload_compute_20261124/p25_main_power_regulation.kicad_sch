@@ -302,7 +302,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 15.24 10.16 180)
 					(length 2.54)
 					(name "SW"
@@ -1256,7 +1256,7 @@
 		)
 		(uuid "891a9c2f-4ba3-4f48-a404-560da99b8071")
 	)
-	(text "9 x 47u bank: allocated effective C169.08u; step2.128A, Eq10 C150.55u at450kHz/50mV.\nFeedback9.10k/(1k+10+10+2.2+2.2): nominal4.9416V; precision R2403/4 TOTAL0.15%, small R TOTAL1%.\nModule7W+20%, fan0.36A; whole transient60mV allocated. Actual bias/ESR/loop/startup need measurement."
+	(text "9 x 47u fitted. Verify effective capacitance and the 5 V load step before release.\nFeedback9.10k/(1k+10+10+2.2+2.2): nominal4.9416V; precision R2403/4 TOTAL0.15%, small R TOTAL1%.\nModule7W+20%, fan0.36A; whole transient60mV allocated. Actual bias/ESR/loop/startup need measurement."
 		(exclude_from_sim no)
 		(at 102.87 174.498 0)
 		(effects
@@ -1273,11 +1273,12 @@
 		(color 0 0 0 0)
 		(uuid "025159fc-1e63-4960-bfef-4164cc64edfd")
 	)
-	(junction
-		(at 260.35 115.57)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "058d4d89-4428-4ca1-8fa4-9f3e91b448b9")
+	(wire
+		(pts
+			(xy 281.94 128.27)
+			(xy 287.02 128.27)
+		)
+		(uuid "cf9a03b2-db48-4fd5-a694-7abaf8733568")
 	)
 	(junction
 		(at 252.73 104.14)
@@ -1387,11 +1388,12 @@
 		(color 0 0 0 0)
 		(uuid "b29e58a9-162d-4a22-89a8-c0e315644ccf")
 	)
-	(junction
-		(at 260.35 104.14)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "bea0c429-2f0c-4601-8b5e-febc66c66d0c")
+	(wire
+		(pts
+			(xy 281.94 125.73)
+			(xy 281.94 128.27)
+		)
+		(uuid "cc992167-9ef8-4a26-8ee3-f4b6c55f3427")
 	)
 	(junction
 		(at 124.46 124.46)
@@ -1541,6 +1543,18 @@
 		)
 		(uuid "1f070742-71cd-4350-8484-b7f8d8d6c9fa")
 	)
+	(junction
+		(at 260.35 115.57)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "058d4d89-4428-4ca1-8fa4-9f3e91b448b9")
+	)
+	(junction
+		(at 260.35 104.14)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "bea0c429-2f0c-4601-8b5e-febc66c66d0c")
+	)
 	(wire
 		(pts
 			(xy 252.73 115.57) (xy 260.35 115.57)
@@ -1550,6 +1564,244 @@
 			(type default)
 		)
 		(uuid "1f556c17-fb01-4c5f-adf6-32b2d444930a")
+	)
+	(wire
+		(pts
+			(xy 252.73 104.14) (xy 260.35 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4bd1084d-72c8-418f-ab58-206e65a3705c")
+	)
+	(wire
+		(pts
+			(xy 260.35 104.14) (xy 267.97 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "54d0ae99-f142-4320-ae38-03f233c03b38")
+	)
+	(wire
+		(pts
+			(xy 260.35 115.57) (xy 267.97 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "66b31102-bd21-48e3-9584-8505f618692e")
+	)
+	(wire
+		(pts
+			(xy 260.35 104.14) (xy 260.35 105.41)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9b608c12-4442-4b99-8343-73183a6d1894")
+	)
+	(wire
+		(pts
+			(xy 260.35 113.03) (xy 260.35 115.57)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "aab378be-0410-47b7-bd37-94dfbb4d7c3d")
+	)
+	(symbol
+		(lib_id "Device:C")
+		(at 260.35 109.22 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "2393fd78-bf63-4791-9440-390a0b68eaaf")
+		(property "Reference" "C54"
+			(at 260.604 107.188 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "47u"
+			(at 263.652 111.252 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_1210_3225Metric"
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MPN" "GRM32ER71A476KE15L"
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Manufacturer" "Murata"
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Tolerance" "+/-10%"
+			(at 265.43 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 0.5 0.5)
+				)
+				(justify left)
+			)
+		)
+		(property "Dielectric" "X7R"
+			(at 260.858 112.268 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 0.5 0.5)
+				)
+				(justify left)
+			)
+		)
+		(property "MFG P/N" "GRM32ER71A476KE15L"
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "PackageSize" "1210"
+			(at 260.858 114.554 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 0.5 0.5)
+				)
+				(justify left)
+			)
+		)
+		(property "Voltage" "10V"
+			(at 260.858 113.792 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 0.5 0.5)
+				)
+				(justify left)
+			)
+		)
+		(property "OriginalValue" "47u 10V"
+			(at 260.35 109.22 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "DisplayTolerance" "±10%"
+			(at 260.858 113.03 0)
+			(show_name no)
+			(do_not_autoplace yes)
+			(effects
+				(font
+					(face "Arial")
+					(size 0.5 0.5)
+				)
+				(justify left)
+			)
+		)
+		(pin "1"
+			(uuid "0bd4997c-5157-41ab-9501-8c2f1af2a7f3")
+		)
+		(pin "2"
+			(uuid "81a0a62e-a177-4bb0-9092-a3e8f1a03517")
+		)
+		(instances
+			(project "payload_compute_20261124"
+				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/c7874ce0-3aaa-4178-82c2-f3b053ba68ca"
+					(reference "C54")
+					(unit 1)
+				)
+			)
+		)
 	)
 	(wire
 		(pts
@@ -1723,23 +1975,15 @@
 	)
 	(wire
 		(pts
-			(xy 252.73 104.14) (xy 260.35 104.14)
+			(xy 287.02 128.27)
+			(xy 287.02 125.73)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4bd1084d-72c8-418f-ab58-206e65a3705c")
+		(uuid "6ced3895-dd0b-4567-b871-d0c88c70de56")
 	)
-	(wire
-		(pts
-			(xy 260.35 104.14) (xy 267.97 104.14)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "54d0ae99-f142-4320-ae38-03f233c03b38")
+	(junction
+		(at 281.94 128.27)
+		(diameter 0)
+		(uuid "6c877f1b-36e2-4439-a59f-786299b79267")
 	)
 	(wire
 		(pts
@@ -1800,16 +2044,6 @@
 			(type default)
 		)
 		(uuid "66277ce2-44a7-4705-b57a-42c6e3b7a643")
-	)
-	(wire
-		(pts
-			(xy 260.35 115.57) (xy 267.97 115.57)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "66b31102-bd21-48e3-9584-8505f618692e")
 	)
 	(wire
 		(pts
@@ -1893,23 +2127,17 @@
 	)
 	(wire
 		(pts
-			(xy 281.94 125.73) (xy 281.94 129.54)
+			(xy 281.94 128.27)
+			(xy 281.94 129.54)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7da39375-1d8a-49ca-bcf8-7cb1d5ca9645")
+		(uuid "04c11f51-c7ec-42ec-9d0a-871e394f0885")
 	)
 	(wire
 		(pts
-			(xy 281.94 125.73) (xy 292.1 125.73)
+			(xy 287.02 125.73)
+			(xy 292.1 125.73)
 		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7e0920e6-fe62-4d75-b60b-fbf6ed52faf4")
+		(uuid "0138da9c-8458-4a84-ac7f-3f7fcfd04a50")
 	)
 	(wire
 		(pts
@@ -2043,16 +2271,6 @@
 	)
 	(wire
 		(pts
-			(xy 260.35 104.14) (xy 260.35 105.41)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9b608c12-4442-4b99-8343-73183a6d1894")
-	)
-	(wire
-		(pts
 			(xy 93.98 128.27) (xy 93.98 130.81)
 		)
 		(stroke
@@ -2070,16 +2288,6 @@
 			(type default)
 		)
 		(uuid "a40f4395-4a6a-4f47-8dd0-cf81750545ef")
-	)
-	(wire
-		(pts
-			(xy 260.35 113.03) (xy 260.35 115.57)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "aab378be-0410-47b7-bd37-94dfbb4d7c3d")
 	)
 	(wire
 		(pts
