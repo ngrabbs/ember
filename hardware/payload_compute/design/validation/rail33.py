@@ -39,8 +39,24 @@ def main():
     print(NOM, LOW, HIGH, divider(.784, -.0035), divider(.816, .0035))
     print('POR falling/rising (V), raw release margin (mV)',
           falling, rising, 1000 * (LOW - rising))
-    print('POR rise (ns/V) with two typical inputs only',
+    print('Removed R29 circuit rise (ns/V) with two typical inputs only',
           10 * 7 * log((NOM - .8) / (NOM - 2)) / 1.2)
+    # Shared U14/U18 open drains. Units are kOhm, mA, pF and volts.
+    top, bottom = 24.3 * 1.001, 100 * .999
+    parallel = top * bottom / (top + bottom)
+    high = parallel * (4.75 / top - .0105)
+    print('R42 max pull-up (mA), shared high (V)', 5.25 / (24.3 * .999), high)
+    print('High case with input sourcing (V)',
+          (5.25 / (24.3 * .999) + .005) / (1 / (24.3 * .999) + 1 / 100.1))
+    for pf in (20, 50, 100):
+        print('Shared pF, time to 2.74 V (us)', pf,
+              parallel * pf / 1000 * log(high / (high - 2.74)))
+    for pg in (False, True):
+        for reset in (False, True):
+            for shutdown_ok in (False, True):
+                shared = not ((not pg) or (not reset))
+                assert (shared and shared) == (pg and reset)
+                assert (shared and shutdown_ok) == (pg and reset and shutdown_ok)
     for vin in (6, 7.2, 8.4):
         duty = NOM / vin
         ripple = NOM * (1 - duty) / (2.64 * .75)

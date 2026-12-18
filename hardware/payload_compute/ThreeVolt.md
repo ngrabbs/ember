@@ -1,8 +1,8 @@
 # PAYLOAD compute 3.3 V supply review
 
-**Hold for two changes before ordering.** Keep U8 and L1 as the prototype starting point. First condition the reset signal into U15/U16. Then widen the shared 3.3 V feed and reduce Wi-Fi switch loss, unless the actual card can be qualified on the existing path. The reset issue affects every configuration. The card is for ground testing.
+**Prototype status.** The reset path now reuses U4A. Verify it on hardware before ordering. Keep U8 and L1 as the prototype starting point. Resolve the Wi-Fi voltage margin for ground testing by qualifying the actual card or widening the shared feed and selecting a lower-loss switch.
 
-This review covers the [C54 board](https://github.com/ngrabbs/ember/tree/1b93e1ee206091533b547b2ff63de2d5648196a5/hardware/payload_compute/kicad/payload_compute_20261124) and its matching KiCad XML netlist, filled copper and drill exports. Board SHA-256 is `dca6d5805126836cae930b5d365e7152b910d076144d88f07bd8b809a1b7d1f6`. The [calculation script](design/validation/rail33.py) reproduces the sensitivity estimates from the extracted resistance coefficients. The board remains unchanged. All voltage and timing results below are calculations pending bench validation.
+The original distribution study covers the [C54 board](https://github.com/ngrabbs/ember/tree/1b93e1ee206091533b547b2ff63de2d5648196a5/hardware/payload_compute/kicad/payload_compute_20261124) and its matching KiCad XML netlist, filled copper and drill exports. Board SHA-256 is `dca6d5805126836cae930b5d365e7152b910d076144d88f07bd8b809a1b7d1f6`. The [calculation script](design/validation/rail33.py) reproduces the sensitivity estimates from the extracted resistance coefficients. The reset revision below supersedes that wiring. The wider power feed remains a study. All voltage and timing results below are calculations pending bench validation.
 
 ## Loads and operating modes
 
@@ -22,13 +22,25 @@ Retain the planning allowances of 0.30 A per [InnoMaker camera](https://www.inno
 
 Sequential workloads reduce activity overlap. All peripherals can start together. Keep the no-card case separate.
 
-## Reset release needs conditioning
+## Shared reset and power good
 
 [U14 TPS3808G33](https://www.ti.com/lit/ds/symlink/tps3808.pdf) senses AON on pin 5, with MR and VDD tied to AON. CT is open for a specified 12–28 ms delay under the data sheet conditions. The 3.07 V threshold, ±1.5% accuracy and 2.5% maximum hysteresis give a conservative 3.116 V falling and 3.194 V rising ceiling. The initial low CCM corner below leaves **62.5 mV for rearming**. Estimated AON plane loss from the feedback pickup to the sense via is about 3.2 mV in the stress solve. Ground offsets, ripple, startup in light-load mode and dynamic loads still matter. Once released, the falling threshold governs reset assertion.
 
-The separate edge-rate problem is more immediate. U14.1 is open drain. R29 (10 kΩ) drives U15.6 and U16.6 over 26.37 mm of routed copper and two vias. Each [SN74LVC1G11](https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf) lists 3.5 pF typical and a 10 ns/V maximum transition time per volt at 3.3 V. Using just the two inputs gives a 70 ns time constant. At 3.328 V the 0.8 to 2.0 V rise takes 45 ns, averaging **37.6 ns/V**. Board and supervisor capacitance add to this estimate. The reset delay does not sharpen this edge.
+### Implemented circuit
 
-**Preferred fix.** Keep R29 at the supervisor and insert a noninverting, AON-powered [Schmitt buffer](https://www.ti.com/lit/ds/symlink/sn74lvc1g17.pdf) before both inputs. Check low-supply behavior and reset polarity, then recheck the U17 clear and start-clock sequence. Even with only 7 pF, meeting 12 ns across that interval by pull-up alone takes about 2.66 kΩ or less. That needs more sink current at 3.4 V than U14's 1 mA low-output test covers. Avoid relying on a resistor-only change.
+The earlier 10 kΩ R29 drove the open-drain reset directly into two [SN74LVC1G11](https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf) inputs. With 7 pF typical input capacitance alone, the 0.8 to 2.0 V rise averaged 37.6 ns/V against a 10 ns/V limit. The revision removes this path and R29. It adds no IC, bypass capacitor or new part number.
+
+- U14.1 and [U18.3 PGOOD](https://www.ti.com/lit/ds/symlink/tps543620.pdf#page=15) are open-drain outputs. Both now pull down MAIN5V_PG_RAW. U14 permits an external pull-up up to 6.5 V, including a voltage above VDD. R42 pulls to 5V0_MODULE and R43 pulls down. There is no resistor joining the 5 V and AON supplies through this node.
+- [U4A SN74LVC3G17](https://www.ti.com/lit/ds/symlink/sn74lvc3g17.pdf) already accepts 5.5 V inputs and has a Schmitt input. Its 3.3 V output MAIN_BUCK_PG_AON now means **both outputs released**. A low reading alone no longer identifies which supply is holding reset. Probe both supplies to distinguish them. The existing names are retained to preserve page connections.
+- U15.6 and U16.6 now tie directly to their adjacent AON supply pins. U15.1 and U16.1/3 still receive U4A. In all eight combinations of the two release states and SHUTDOWN_OK_AON, U16 drives the RC network only when both supplies qualify. U15 releases U17 clear only when shutdown is also inactive. U4B, C33, R30/R31 and D1 retain their delayed start and fast discharge functions. The Boolean check excludes propagation and brownout timing.
+
+### Electrical checks and remaining tests
+
+R42 now uses R33's 24.3 kΩ 0603 part. R43 remains 100 kΩ. At 5.25 V and −0.1% R42 the maximum pull-up contribution with the node grounded is 216.3 µA. U14 specifies 0.3 V maximum at 0.4 mA from 1.3 to below 1.8 V VDD and 0.4 V at 1 mA above that. U18 lists 0.5 V maximum at 2 mA and 12 V input. Verify its low level at the actual battery voltages. For comparison U4A specifies at least 0.84 V falling threshold at 3.0 V supply.
+
+At 4.75 V, +0.1% R42, −0.1% R43 and 10.5 µA combined leakage allowance (5 µA U18, 0.5 µA U14 and 5 µA U4), the calculated high is 3.615 V. At 5.25 V with opposite resistor errors and 5 µA sourcing from U4 it is 4.323 V. These are sensitivity cases using data sheet test points. U4's maximum rising thresholds at 3.0 and 4.5 V supply are 1.87 and 2.74 V respectively. The nominal Thevenin resistance is 19.55 kΩ. For a 20–100 pF hypothetical shared line the time to 2.74 V from zero at 3.615 V is about 0.56–2.78 µs. Measure the actual 97.75 mm net. Verify low levels during unequal ramps, especially below the specified logic operating range, with one rail absent, on rapid cycling and during shutdown. Capture U4A output and U17 clear and clock together to check for extra edges, missed starts or unwanted restart.
+
+**Saved-board evidence.** SHA-256 `9f9e875618040a544ecbd9b4bdddae8f8aa876abd5e29bffd22b00698ce5b605`. Only the three pin assignments above changed among the 909 retained terminals. R29 and its two terminals are gone. The reused via taps the existing bottom-layer raw signal near U14. KiCad 10 reported zero ERC findings, DRC violations, opens and parity differences on the saved board and after refill. All 48 high-speed transitions retain a ground via within 0.646 mm. Both reference planes cover the high-speed traces outside the 0.55 mm transition disks. The four changed schematic renders cover the index, reset circuit, buck page reference and receiver. The remaining 14 rendered pages matched the previous set.
 
 ## Regulator and transient margin
 
@@ -96,7 +108,7 @@ If the **brief** 5 V / 2.64 A peak coincides with 3.328 V / 2.5 A, at 85% effici
 
 ## Bench acceptance order
 
-1. Start with peripherals removed and instrumented loads. Capture EPS TP11, both buck inputs, C23/C24, U14.5 and AON_POR_N at both receivers during cold start, warm restart, slow brownout and abrupt cutoff. Use low-capacitance probes. Require valid logic levels, compliant edges, one intended start and no false reset. Check PFM as well as CCM.
+1. Start with peripherals removed and instrumented loads. Capture EPS TP11, both buck inputs, C23/C24, U14.5, MAIN5V_PG_RAW and MAIN_BUCK_PG_AON at both receivers during cold start, warm restart, slow brownout and abrupt cutoff. Use low-capacitance probes. Require valid logic levels, compliant edges, one intended start and no false reset. Check PFM as well as CCM.
 2. Measure U19 input/output, U6 input/output, both J1 power groups, CAN and far camera supplies against local returns. Record current and voltage together at 8.4 V, 7.2 V and the lowest supported running voltage. Test startup, idle, simultaneous camera operation, association, sustained transfer, bursts and load removal. Repeat hot. Check the actual peripheral windows and capture the missed margin before accepting any change.
 3. With the selected card check AzureWave Tables 3–5. Check 0.5–5 ms power rise, recommended 50 ms valid power before PERST# release, at least 100 µs stable clock before release, reset assertion before removal and the specified power-off waveform. Verify reset timing at J1.52 directly.
 4. Confirm carrier 3.3 V off within 1.5 ms and 1.8 V within 4 ms of module reset loss per sheet 16, using the module's actual off thresholds. Measure Wi-Fi separately. Repeat with EPS cutoff, CAN connected and AON collapsing. Check resistor pulses, reverse current and successful restart. Capture simultaneous Jetson/fan demand and temperature rise before releasing the design.

@@ -18,7 +18,7 @@ The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.m
 
 - **Routing** — KiCad 10.0.0 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
 - **Schematic** — KiCad 10.0.0 ERC found zero errors and zero warnings across 18 sheets. The [schematic review](#schematic-review) records the terminal models and wiring checks.
-- **3D assembly** — All 149 fitted references appear in the [STEP assembly review](Models.md). J2, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. Regenerate fabrication and placement files from this revision.
+- **3D assembly** — All 148 fitted references appear in the [STEP assembly review](Models.md). J2, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. Regenerate fabrication and placement files from this revision.
 - **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
 
 ### Schematic review
@@ -35,9 +35,9 @@ Each shared output has one ERC driver. These project-local pin types model the c
 
 At [the ERC checkpoint](https://github.com/ngrabbs/ember/commit/73f8048e78e174dc5b1a2e3e4a5328dda22976ce), compared with [the courtyard revision](https://github.com/ngrabbs/ember/commit/67de649b8fa6e0a29a2829749813cb43ddadacb7), all 153 component records, 408 nets and 909 pin assignments match. Only the four electrical types above changed in the exported pin data. The PCB, ERC settings and existing ignored checks are unchanged.
 
-**5 V supply.** C54 restores the ninth 47 µF capacitor between C52 and C55. The board and schematic now agree on 154 electrical components, 408 nets and 911 pin assignments. All previous assignments remain intact. The [5 V supply review](FiveVolt.md) identifies the low-battery load step and startup measurements required before release.
+**5 V supply.** C54 restores the ninth 47 µF capacitor between C52 and C55. The [C54 checkpoint](https://github.com/ngrabbs/ember/commit/1b93e1ee206091533b547b2ff63de2d5648196a5) preserved the earlier assignments. The [5 V supply review](FiveVolt.md) identifies the low-battery load step and startup measurements required before release.
 
-**3.3 V supply.** The [3.3 V review](ThreeVolt.md) flags the AON reset edge and Wi-Fi voltage margin. It compares the saved carrier plane with a wider feed and gives a bench test sequence. Both fixes remain pending.
+**3.3 V supply.** The [shared reset circuit](ThreeVolt.md#shared-reset-and-power-good) reuses U4A and removes R29. R42 now matches R33. The current netlist has 153 electrical components, 407 nets and 909 pin assignments. Verify reset behavior on hardware. Wi-Fi voltage margin and the wider carrier feed remain under review.
 
 ### Earlier prototype
 

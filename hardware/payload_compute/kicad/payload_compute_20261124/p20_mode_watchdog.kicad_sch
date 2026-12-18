@@ -762,7 +762,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "PHYSICAL MAIN5V POWER-GOOD RECEIVER\n5V-sourced pullup falls with module supply;3.3V buffer is5V-input tolerant.\nNo H1.50 permission receiver, PAYLOAD_FAULT output, stop-button or MCU status chain."
+	(text "PHYSICAL MAIN5V POWER-GOOD RECEIVER\nU14 RESET and U18 PGOOD share R42. U4A releases MAIN_BUCK_PG_AON only when both rails qualify.\nNo H1.50 permission receiver, PAYLOAD_FAULT output, stop-button or MCU status chain."
 		(exclude_from_sim no)
 		(at 64.77 124.46 0)
 		(effects
@@ -1387,7 +1387,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10k"
+		(property "Value" "24.3k"
 			(at 117.094 73.406 0)
 			(show_name no)
 			(do_not_autoplace yes)
@@ -1432,7 +1432,7 @@
 				)
 			)
 		)
-		(property "MFG P/N" "TNPW060310K0BEEA"
+		(property "MFG P/N" "TNPW060324K3BEEA"
 			(at 115.57 73.66 0)
 			(hide yes)
 			(show_name no)

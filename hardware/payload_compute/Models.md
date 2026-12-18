@@ -10,7 +10,7 @@ Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Al
 kicad-cli pcb export step --no-dnp -o PAYLOAD.step payload_compute_20261124.kicad_pcb
 ```
 
-The KiCad 10.0.0 export matched the placement list by reference for **149 of 149 fitted positions**, including both bottom capacitors. Of these, 139 use standard KiCad shapes and 10 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
+The KiCad 10.0.0 export matched the placement list by reference for **148 of 148 fitted positions**, including both bottom capacitors. Of these, 138 use standard KiCad shapes and 10 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
 
 ## Model sources
 
@@ -29,7 +29,7 @@ The three original models are for fit review. Check the drawings for terminal de
 
 ## Fit and remaining decisions
 
-The current STEP export covers 149 fitted references. Bounding boxes were checked for all 11,026 pairs. The 21 overlapping pairs were identical to the previous assembly and involve no changed part. The previous solid check found only H1 and H2 touching, with zero common volume. The repeat solid-distance calculation was stopped after the unchanged pairs were identified separately.
+The shared reset revision covers all 148 fitted references. Across 10,878 bounding-box pairs, the 20 overlapping pairs are a subset of the C54 assembly. Removing R29 eliminated its box overlap with J3. No retained footprint, model or placement changed. The earlier solid check found only H1 and H2 touching, with zero common volume. The current comparison checked bounding boxes only.
 
 - **C54** has 0.705 mm nominal bounding-box clearance to C49 and C50, 1.345 mm to L2 and 1.405 mm to J3. No other part intersects the box of C54 or any of the three shifted capacitors. These are nominal model separations. Verify body tolerances and the installed module. C49, C50 and C52 moved in Y by +0.304, −0.210 and +0.309 mm respectively. C49, C54 and J3 carry their references on F.Fab. J3 itself stayed fixed.
 - **J2** moved from (166.30, 148.60) to (166.30, 147.35) mm at pin 1. The previous housing extended 0.56 mm past the straight lower edge. The nominal housing is now about 0.68 mm inside the outline at the closest point near the curved cutout. The fabrication outline, silk and courtyard now follow the housing. The only track edit shortened the 0.60 mm wide fan supply by 1.25 mm. Pin 1 connects to In1.Cu and In4.Cu. Pins 3 and 4 remain unused.
