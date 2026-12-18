@@ -12,7 +12,7 @@ KiCad 10.0.0 found zero ERC errors or warnings, DRC violations, opens and schema
 
 - [EPS Rev B](../eps/rev_b/README.md) switches the two-cell battery onto H2.45 and H2.46. H2.29–32 are returns. U8 supplies the 3.3 V loads separately. The [project screening range](design/power_budget.md) of 6.0–8.4 V is applied **at U18** for sensitivity analysis. The actual minimum there must include the battery, switch, connector, wiring and board drops.
 - Use 4.75–5.25 V at J3 pins 251–260 as the [provisional module window](design/power_budget.md). J3.217 is NC on this carrier. Confirm the fitted module and its requirements before sign-off. Ground testing assumes sequential camera acquisition and Wi-Fi transfer. The fan and module both load 5V0_MODULE.
-- Use the prior 2.128 A change as a design case and 0 to 2.64 A as a separate stress test. A 2.64 A peak from a nonzero base can be a much smaller change. Do not add another fan allocation to an aggregate peak without identifying the loads in the measurement.
+- Use the prior 2.128 A change (7 W × 1.2 / 4.75 V plus 0.36 A fan allowance) as a design case and 0 to 2.64 A as a separate stress test. A 2.64 A peak from a nonzero base can be a much smaller change. Do not add another fan allocation to an aggregate peak without identifying the loads in the measurement.
 
 ## Regulator and distribution
 
@@ -20,15 +20,15 @@ The [TI TPS543620 data sheet](https://www.ti.com/lit/ds/symlink/tps543620.pdf) g
 
 | Check | Result and limits |
 | --- | --- |
-| Feedback | R40 over R41 + R36–R39 gives 0.5 × (1 + 9100/1024.4) = 4.9416 V. At 497.5–502.5 mV reference with the sheet's ±0.15% precision and ±1% trim resistor allowances, the static range is 4.9028–4.9807 V. |
-| Drop budget | The lower corner leaves 152.8 mV above 4.75 V. After the previous 60 mV transient allowance, 92.8 mV remains for all other losses and uncertainty, equivalent to 35.1 mΩ at 2.64 A if entirely resistive. |
+| Feedback | R40 over R41 + R36–R39 gives 0.5 × (1 + 9100/1024.4) = 4.9416 V. At 497.5–502.5 mV reference with the sheet's ±0.15% precision and ±1% trim resistor allowances, the divider and reference alone give 4.9028–4.9807 V. Retaining the earlier ±100 nA FB current and ±5 mV noise allowances widens the static screen to 4.8969–4.9866 V. |
+| Drop budget | The lower corner leaves 146.9 mV above 4.75 V. After the previous 60 mV transient allowance, 86.9 mV remains for all other losses and uncertainty, equivalent to 32.9 mΩ at 2.64 A if entirely resistive. |
 | 5 V plane | A four-neighbor sheet-resistance solve on the saved In2 fill held the ten bank and six J3 via rings at two potentials. Grid pitches 0.25, 0.16 and 0.125 mm gave 1.103, 1.078 and 1.076 squares. The finest grid predicts 2.72 mV at 2.64 A for 18 µm copper at 20 °C, or 4.04 mV for 15 µm at 80 °C. Both are assumptions. This excludes returns, surface copper, via barrels and connector contacts. |
 | Current | [L2](https://www.coilcraft.com/en-us/products/power/shielded-inductors/molded-inductor/xal/xal7070/xal7070-472/) is 4.7 µH ±20%, 14.3 mΩ maximum DCR at 25 °C. At 8.4 V, 450 kHz and 3.76 µH, ripple is 1.21 A peak to peak. At 2.64 A the estimated peak is 3.24 A, or 3.57 A with 10% allowance, below the 4.2 A minimum high-side trip. The 3.65 A minimum low-side limit senses valley current. Recheck hot inductance and saturation under DC bias. |
-| Dropout | TI Eq. 5 gives approximately 5.51 V at U18 for the upper setpoint, 2.64 A, 550 kHz, 140 ns off time, 25/13.9 mΩ typical switch resistance and 14.3 mΩ DCR. This is a room-temperature screen. Measure hot dropout. |
+| Dropout | TI Eq. 5 gives approximately 5.51 V at U18 for the upper divider setpoint, 2.64 A, 550 kHz, 140 ns off time, 25/13.9 mΩ typical switch resistance and 14.3 mΩ DCR. This is a room-temperature screen. Measure hot dropout. |
 
 ## Capacitors and fast load changes
 
-The [Murata GRM32ER71A476KE15](https://pim.murata.com/en-us/pim/details/?partNum=GRM32ER71A476KE15%23) bank is 423 µF nominal. The archived October 2026 electrical characteristics plot 4 shows about 42% loss near 5 V at 120 Hz and 0.5 V RMS, or roughly 245 µF typical for nine. That curve cannot guarantee effective capacitance under small ripple, temperature, tolerance and aging. Use 169.08 µF as the earlier engineering allocation only. At that allocation the nominal switching-to-LC frequency ratio is 88.6, consistent with the 4 pF region of TI Figure 8-3. Verify stability and jitter at the actual extremes.
+The [Murata GRM32ER71A476KE15](https://pim.murata.com/en-us/pim/details/?partNum=GRM32ER71A476KE15%23) bank is 423 µF nominal. The archived October 2026 electrical characteristics plot 4 shows about 42% loss near 5 V at 120 Hz and 0.5 V RMS, or roughly 245 µF typical for nine. That curve cannot guarantee effective capacitance under small ripple, temperature, tolerance and aging. The archived Option B calculation gives 423 µF × 0.90 tolerance × 0.85 temperature × 0.55 bias × 0.95 aging = 169.08 µF. Treat those as design allowances. At that allocation the nominal switching-to-LC frequency ratio is 88.6, consistent with the 4 pF region of TI Figure 8-3. Verify stability and jitter at the actual extremes.
 
 The [TDK C3225X7R1H106K250AC](https://product.tdk.com/en/search/capacitor/ceramic/mlcc/info?part_no=C3225X7R1H106K250AC) input pair C39/C42 gives about 17.9 µF typical by interpolating the TDK DC-bias export between 9.5185 µF at 6.3 V and 8.5090 µF at 10 V per part. Check a 10 µF minimum and about 1.30 A RMS input ripple for the 2.64 A case. C40/C41 provide 100 nF on each VIN side.
 
