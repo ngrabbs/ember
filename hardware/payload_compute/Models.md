@@ -1,10 +1,10 @@
 # PAYLOAD compute assembly review
 
-[KiCad project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) · [Top view](review/Top3D.png) · [Bottom view](review/Bottom3D.png)
+[KiCad project](kicad/payload_compute_20261124.kicad_pro) · [Top view](review/Top3D.png) · [Bottom view](review/Bottom3D.png)
 
 ![PAYLOAD compute with the two stack headers at left, module socket in the center and the fan header at the lower edge](review/Top3D.png)
 
-Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Alt+3**. Check `KICAD10_3DMODEL_DIR` if standard packages are missing. From the [project directory](kicad/payload_compute_20261124/), export the fitted board with
+Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Alt+3**. Check `KICAD10_3DMODEL_DIR` if standard packages are missing. From the [project directory](kicad/), export the fitted board with
 
 ```sh
 kicad-cli pcb export step --no-dnp -o PAYLOAD.step payload_compute_20261124.kicad_pcb
