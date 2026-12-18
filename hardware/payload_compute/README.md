@@ -10,7 +10,7 @@
 
 ## Board source status
 
-Open the [PAYLOAD compute project](kicad/payload_compute_20261124/payload_compute_20261124.kicad_pro) with the KiCad 10 standard libraries installed. Keep the project-local libraries and connector STEP files alongside the project.
+Open the [PAYLOAD compute project](kicad/payload_compute_20261124.kicad_pro) with the KiCad 10 standard libraries installed. Keep the project-local libraries and connector STEP files alongside the project.
 
 The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.md) on H2.45 and H2.46. H2.29–32 provide the ground return. The carrier generates 5 V and 3.3 V locally. CAN A on H1.1 and H1.3 carries the Jetson shutdown request before EPS switches off the feed.
 
