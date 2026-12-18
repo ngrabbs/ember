@@ -36,4 +36,14 @@ The STEP check screened all 10,878 pairs of fitted parts. Of 21 pairs with inter
 - **H1 and H2** meet at the spacer faces with zero modeled common volume. A section through the PCB verified all 104 stack tails and four J2 pins within 0.001 mm of the hole centers. Nominal H2 body clearance to the nearest MH1/MH2 copper is about 0.38 mm. Verify real paired sockets, screw heads, washers, and tail protrusion under the board.
 - **J1 and J3** have 1.35 mm between the modeled bounding boxes along X and about 1.47 mm between the nearest modeled surfaces. Check the installed cards, latch travel and insertion paths. The sockets alone cannot establish these clearances.
 
-The six existing courtyard overlaps remain visible in DRC. No exclusions were added. See the [board review status](README.md#review-status) for schematic and power qualification.
+## Courtyard review
+
+KiCad 10.0.0 reported six overlaps before the courtyard update and none afterward. Both saved and refilled checks included schematic parity and all track errors. No rules or exclusions changed. Oversized outlines on a disposable copy triggered the six original footprint pairs again.
+
+| Footprints | Updated placement boundary | Evidence and limits |
+| --- | --- | --- |
+| H1, H2 | Each front rectangle is 5.08 × 66.75 mm. Their edges meet on the spacer seam. The rear rectangles are 4.84 × 65.80 mm, extending 0.25 mm beyond the outer pad edges. | The spacer spans 5.08 mm. The 66.548 mm housing has 0.101 mm at each end. The shared PAYLOAD footprint uses the tight end allowance from [EPS Rev B H2](../eps/kicad/libraries/Ember_Stack.pretty/Samtec_ESQ-126-39-G-D_EMBER_H2.kicad_mod). The nearest other modeled body is R25, at least 0.516 mm from H1 in plan view. |
+| MH1–MH4 | The shared round mounting pad uses a 3.40 mm front radius as on the [EPS stack holes](../eps/kicad/libraries/Ember_Stack.pretty/MountingHole_3.18mm_Plated_6.35mmPad_RoundCourtyard.kicad_mod). A 3.675 mm rear radius reserves space on the opposite face. | The 3.18 mm drill and 6.35 mm pad remain unchanged. MH1 and MH2 centers are 3.556 mm from H2’s nominal body. The nearest front courtyard boundaries are 0.055 mm apart. Check actual washers, fastener offset and assembly tolerances. |
+| J1, J3 | Only the J1 boundary facing J3 moved, by 0.274 mm. The two front courtyards have a 0.125 mm gap. | The [TE 2199230-4](https://www.te.com/en/product-2199230-4.html) body spans 21.9 mm. Its revised boundary still extends 0.75 mm beyond the body and outer pad edge toward J3. J3 is unchanged. |
+
+These dimensions describe this placement. The shared header courtyard has no lateral allowance beyond the spacer. Recheck exterior space when moving nearby parts, and verify the hardware stack before ordering. The 11 Gerbers and two drill files matched the previous J2-inset revision except for creation timestamps. The position CSV matched byte for byte. See the [board review status](README.md#review-status) for schematic and power qualification.
