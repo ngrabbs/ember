@@ -4283,11 +4283,9 @@
 		(lib_id "Device:L")
 		(at 190.5 76.2 90)
 		(unit 1)
-		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(in_pos_files yes)
 		(dnp no)
 		(uuid "2dfae252-91c5-4296-afe5-65055897a825")
 		(property "Reference" "L2"
@@ -4310,7 +4308,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Inductor_SMD:L_Coilcraft_XAL7070-XXX"
+		(property "Footprint" "Ember_EPS_Power:L_Coilank_AAPS0770_7.6x7.8mm"
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4321,7 +4319,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.coilcraft.com/en-us/products/power/high-voltage-inductors/xal/xal7070/xal7070-682/"
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/ad3bb4d73cc9031516f774fb32c9d5b2.pdf?productCode=C49261514"
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4354,7 +4352,7 @@
 				)
 			)
 		)
-		(property "Height" "7.0 mm family reference; direct drawing verification open"
+		(property "Height" "7.0 mm max"
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4365,7 +4363,7 @@
 				)
 			)
 		)
-		(property "MFG P/N" "XAL7070-682MEC"
+		(property "MFG P/N" "AAPS0770M6R8F"
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4376,7 +4374,7 @@
 				)
 			)
 		)
-		(property "PackageSize" "XAL7070"
+		(property "PackageSize" "AAPS0770"
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4387,7 +4385,17 @@
 				)
 			)
 		)
-		(property "Rated current" "6.8 A reference, 20 C rise at 25 C; not application rating"
+		(property "Rated current" "9.2 A RMS (40 C rise)"
+			(effects
+				(font
+					(size 0.5 0.5)
+					(face "Arial")
+				)
+			)
+			(at 190.5 79.375 90)
+			(do_not_autoplace yes)
+		)
+		(property "Review status" "Ground demo trial. Verify bias, ripple and temperature."
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4398,18 +4406,7 @@
 				)
 			)
 		)
-		(property "Review status" "Development selection; hot current/fault and thermal acceptance open"
-			(at 190.5 76.2 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Saturation current" "12.8 A typical, 30% L drop at 25 C"
+		(property "Saturation current" "12.8 A typ at 40% drop, 25 C"
 			(at 190.5 76.2 0)
 			(hide yes)
 			(show_name no)
@@ -4431,6 +4428,8 @@
 				)
 			)
 		)
+		(body_style 1)
+		(in_pos_files yes)
 		(pin "1"
 			(uuid "fb80d1f8-94f9-4e27-a123-2a294e807c0b")
 		)

@@ -8,7 +8,7 @@
 
 ## Opening the assembly
 
-Use a full EMBER checkout with the KiCad 10 3D model libraries installed. Open the PCB and press **Alt+3**. The board uses 255 standard KiCad model associations and 11 repository-relative ones. If standard packages are missing, check `KICAD10_3DMODEL_DIR` under Preferences → Configure Paths.
+Use a full EMBER checkout with the KiCad 10 3D model libraries installed. Open the PCB and press **Alt+3**. The board uses 253 standard KiCad model associations and 13 repository-relative ones. If standard packages are missing, check `KICAD10_3DMODEL_DIR` under Preferences → Configure Paths.
 
 To export the fitted assembly from the [project directory](../kicad/), run
 
@@ -26,14 +26,18 @@ R24 moved 2.0625 mm along +X to (190.3125, 75.3000) mm and rotated 180°. Both s
 
 - **H1 and H2** meet at the spacer edges. Their computed common volume is zero. Check the two physical headers side by side. The [shared Samtec model](../../comms/kicad/lib/3dmodels/ESQ-126-39-G-D.step) places the sockets above the PCB with tails below.
 
-This check covers the board alone. Check mating plugs, harnesses, mounting hardware, battery holders, enclosure and adjacent boards separately. R24 now taps the existing front-side filtered supply. The local battery inhibit trace and the D2 label moved clear of the new pads. One unused via was removed. Refilled DRC and schematic parity showed zero violations, opens and differences.
+- **H4 and H6** use a [separate fit overlay and assembly procedure](Holder-clearance.md). Verify the actual parts, mating plugs, harnesses, enclosure and adjacent boards during dry fit.
+
+The board export excludes the holder hardware. R24 now taps the existing front-side filtered supply. The local battery inhibit trace and the D2 label moved clear of the new pads. One unused via was removed. Refilled DRC and schematic parity showed zero violations, opens and differences.
 
 ## Model sources and limits
 
-Standard library shapes represent package families. L1 and L4 retain the [existing maximum envelope](../libraries/Ember_EPS_Power.3dshapes/APS0660_MAX_ENVELOPE.step). The six STEP files in [models](../kicad/models/) are original simplified solids for visual and mechanical review. Contact details and internal features are approximate. Use the drawings for manufacturing dimensions.
+Standard library shapes represent package families. L1 and L4 retain the [existing maximum envelope](../libraries/Ember_EPS_Power.3dshapes/APS0660_MAX_ENVELOPE.step). L2 and L3 use simplified maximum bodies with approximate underside contacts. The L2 contact length uses the 6.7 mm land length as a visual proxy. The six STEP files in [models](../kicad/models/) are original simplified solids for visual and mechanical review. Contact details and internal features are approximate. Use the drawings for manufacturing dimensions.
 
 | Positions | Geometry | Drawing |
 | --- | --- | --- |
+| L2 | [7.85 × 8.05 × 7 mm](../libraries/Ember_EPS_Power.3dshapes/AAPS0770M6R8F_MAX.step) in footprint axes, 0.635 mm to C25 | [Coilank AAPS0770M6R8F, p. 2](https://datasheet.lcsc.com/datasheet/pdf/ad3bb4d73cc9031516f774fb32c9d5b2.pdf?productCode=C49261514#page=2) |
+| L3 | [10.5 × 11.8 × 6 mm](../libraries/Ember_EPS_Power.3dshapes/THTFA1006D4R7MT_MAX.step) in footprint axes, 0.875 mm to R29 | [Top-Flight THTFA1006D4R7MT, p. 2](https://datasheet.lcsc.com/datasheet/pdf/2099f4469002344bdacbcce09dc75bfe.pdf?productCode=C55138261#page=2) |
 | J4 | Bottom-mounted keyed shell, 5 mm pitch, 10.7 mm body and 2 mm tails | [AMASS XT30UPB-M](https://www.unikeyic.com/media/datasheet/49/4f/242c/49/40b10a20d75324c9c172294ed5756506.pdf) |
 | SW1, SW2 | 3.5 × 3.3 × 1 mm housing and free lever following the footprint fabrication outline | [Alps Alpine SPVS320200, drawing 4](https://tech.alpsalpine.com/assets/catalog/product-catalog-sw-01.ja.pdf#page=5) |
 | U4 | 5 × 3 × 1 mm | [TI RYQ0021A](https://www.ti.com/lit/ds/symlink/tps552872.pdf) |
