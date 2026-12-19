@@ -218,3 +218,24 @@ bool d08_convert(const d08_health *h, d08_readings *out)
     };
     return true;
 }
+
+d08_hold d08_sensor_hold(const d08_health *h, bool battery_idle)
+{
+    if (!d08_live(h) || h->controller.quality != D08_VALID || h->can_state)
+        return SENSOR_CONTROL;
+    const unsigned good = SRC_HIGH | ALERT_HIGH | BMS_HIGH;
+    if ((h->flags & good) != good) return SENSOR_INPUT;
+    const d08_pack *g = &h->gauge;
+    /* Only the all-clear synthetic status vector is characterized. */
+    if (h->pack.quality != D08_VALID || !h->discharge_allowed ||
+        g->battery || g->safety || g->permanent || g->operation) return SENSOR_PACK;
+    const ltc4162_raw_t *r = &h->raw;
+    if (!h->status_valid || !h->charger_pec || r->chem_cells != 0x0302 ||
+        r->config_bits || r->charger_config_bits || r->charger_state || r->charge_status ||
+        r->limit_alerts || r->charger_state_alerts || r->charge_status_alerts ||
+        r->system_status) return SENSOR_CONFIG;
+    if (battery_idle) {
+        if (h->charger.quality != D08_UNAVAILABLE || r->telemetry_status) return SENSOR_IDLE;
+    } else if (h->charger.quality != D08_VALID || r->telemetry_status != 1) return SENSOR_ADC;
+    return SENSOR_OK;
+}

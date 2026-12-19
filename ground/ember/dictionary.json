@@ -76,6 +76,32 @@
         {"name": "windows", "type": "u16"}
       ]
     },
+    "EPS_REV_B_SWITCH": {
+      "status": "offline simulation only",
+      "node": 1, "request_id": 1696, "reply_id": 1697,
+      "query_type": 162, "report_type": 163, "version": 129,
+      "request_bytes": 8, "body_bytes": 8,
+      "targets": {"OFF": 0, "ON": 1},
+      "results": {"APPLIED": 1, "DENIED": 2},
+      "reasons": {"OK": 0, "AUTHORITY": 1, "SESSION": 2, "STATE": 3, "OPERATOR": 4,
+                  "FAULT": 5, "PACK": 6, "CHARGER": 7, "LIMITS": 8, "SHUTDOWN": 9,
+                  "BUSY": 10, "UNCERTAIN": 11},
+      "request_fields": [
+        {"name": "layout", "type": "u8"},
+        {"name": "target", "type": "u8"},
+        {"name": "eps_boot", "type": "u32"},
+        {"name": "controller_sequence", "type": "u16"}
+      ],
+      "fields": [
+        {"name": "layout", "type": "u8"},
+        {"name": "result", "type": "u8"},
+        {"name": "reason", "type": "u8"},
+        {"name": "commanded", "type": "u8"},
+        {"name": "target", "type": "u8"},
+        {"name": "controller_sequence", "type": "u16"},
+        {"name": "reserved", "type": "u8"}
+      ]
+    },
     "EPS_REV_B_HEALTH": {
       "status": "provisional bench layout",
       "node": 1, "request_id": 1696, "reply_id": 1697,

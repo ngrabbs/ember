@@ -387,6 +387,36 @@ def check_traffic(image, symbols, pair, snapshot_size):
             board.cpu.hook_del(h)
         return ''.join(lines)
 
+    # Force a queued health transaction to carry the forbidden A2 type.
+    # Use the actual first A2 fragment at the driver boundary and compare
+    # with a valid A0 control under the same idle-controller conditions.
+    assert 'd08_request' not in symbols and 'd08_complete' not in symbols
+    assert 'switch=inhibited physical=read_only' in serial(board)
+    for switch in (True, False):
+        test = primary()
+        handshake(test, 750, 42)
+        test.put(TXFQS, 1 << 21)  # prepare but do not submit
+        test.put(TXBAR, 0)
+        test.call('ea_poll', 3000)
+        assert not test.get(TXBAR)
+        test.put(TXFQS, 0)
+        query = Packet(0xa0, 4096, 4096, 3, bytes.fromhex('0000002a'))
+        # d12_transaction.wire[150] is followed by length, index, type.
+        owner = symbols['traffic']
+        memory = bytes(test.cpu.mem_read(owner, 2048))
+        assert memory.count(query.encode()) == 1
+        field = owner + memory.index(query.encode()) + 152
+        assert test.cpu.mem_read(field, 1)[0] == query.kind
+        if switch:
+            query = Packet(0xa2, 4096, 4096, 3, bytes.fromhex('81010000002a0002'))
+            test.cpu.mem_write(field, bytes([query.kind]))
+        frame = next(fragments(query))
+        address = 0x20019800
+        test.cpu.mem_write(address, struct.pack('<HB8s', 0x6a0, len(frame), frame))
+        assert bool(test.call('submit', 1, address)) == (not switch)
+        assert bool(test.get(TXBAR)) == (not switch)
+    print('PASS D08 linked driver accepts A0, blocks A2 and excludes simulated switching')
+
     def observe(board, at, body):
         p = request(board, at, 0xa0, 7)
         for i, f in enumerate(fragments(Packet(0xa1, 42, p.origin, p.request, body))):

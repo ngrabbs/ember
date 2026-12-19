@@ -123,6 +123,8 @@ void ea_poll(ea_node *n, uint32_t now)
             assert(strstr(capture, "PB15_cmd=0") && strstr(capture, "unavailable=payload_readback"));
             assert(strstr(capture, "net_ma=-321") && strstr(capture, "iin_ua=44424"));
         }
+        assert(strstr(capture, "switch=inhibited physical=read_only limits=unset cut_delay=unset"));
+        assert(strstr(capture, monitor ? "sensor_hold=session" : "sensor_hold=fault_input"));
         assert(strstr(capture, "D12 stop") && strstr(capture, "D12 discovery"));
         assert(strstr(capture, monitor ? "state=MONITOR" : "state=SAFE"));
         assert(strstr(capture, "reset=0000002a") && strstr(capture, "git=1234567"));

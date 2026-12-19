@@ -11,8 +11,9 @@ selected peers, poll health and issue an explicit payload STOP. Use the
 [EPS Rev B bench profile](eps_health.md) and the dedicated
 [Y24 receive-only image](../../transceiver/engineering_a.md).
 [Jetson STOP](../../payload/engineering_a.md) defaults to simulation.
-Camera commands, EPS switching, automatic cuts and RF commands stay
-disabled. The legacy application,
+The [guarded EPS command exercise](eps_power.md) runs only on the host.
+Camera commands, physical EPS switching, automatic cuts and RF commands
+stay disabled on the STM32. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
 startup, boot demo, RX-only startup and flight options.
 

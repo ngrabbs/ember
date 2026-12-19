@@ -93,6 +93,11 @@ static void finish(d12 *s, d12_route r)
 
 static void suspend_peer(d12 *s, d12_route r)
 {
+#ifdef D08_POWER_SIM
+    if (r == EPS) d08_lost(s);
+    if (r == PAYLOAD && s->power.stop_request)
+        s->power.cycle = s->power.stop_request = 0;
+#endif
     if (r == PAYLOAD) {
         finish(s, STOP);
         s->payload.identified = false;
@@ -120,6 +125,13 @@ static void invalidate(d12 *s, d12_route r)
 static void fail_transaction(d12 *s, d12_route r)
 {
     const d12_transaction *t = &s->tx[r];
+#ifdef D08_POWER_SIM
+    if (r == EPS && t->type == EPS_SWITCH) {
+        suspend_peer(s, EPS); /* unknown outcome, force read-only reconciliation */
+        return;
+    }
+    if (r == EPS && t->type == EPS_HEALTH) d08_lost(s);
+#endif
     if (((r == RADIO || r == PAYLOAD) && t->type == UL_HELLO) ||
         t->type == UL_FIRMWARE_INFO) {
         /* The peer may have consumed its one HELLO even if we missed
@@ -247,6 +259,14 @@ bool d12_stop(d12 *s, const ea_node *n, uint32_t now)
         ul_u32(s->payload.body + 4) != s->peer[PAYLOAD].inventory.boot) return false;
     if (!job(s, n, STOP, &s->stop, now)) return false;
     s->stop.simulated = s->tx[STOP].simulated = d07_simulated(&s->payload);
+#ifdef D08_POWER_SIM
+    /* A retained STOP from another power cycle must never authorize OFF. */
+    if (s->power.cycle && s->power.synced && s->stop.simulated &&
+        s->stop.boot != s->power.last_payload_boot && (s->eps.flags & PB15_ON)) {
+        s->power.stop_request = s->stop.request;
+        s->power.last_payload_boot = s->stop.boot;
+    }
+#endif
     s->stopping = true;
     s->probe = 0;
     /* Never send more fragments of a partially issued camera request.
@@ -289,6 +309,12 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
     if (r == EPS) {
         d08_age(&s->eps, now);
         if (s->eps.health_age_ms >= EPS_STALE_MS) p->fresh = false;
+#ifdef D08_POWER_SIM
+        if (s->power.baseline && (!d08_live(&s->eps) || s->eps.controller.quality != D08_VALID)) {
+            if (s->tx[EPS].type == EPS_SWITCH) suspend_peer(s, EPS);
+            else d08_lost(s);
+        }
+#endif
     }
     if (r == RADIO && p->fresh && now - p->latest.stamp >= D09_LOSS_MS) p->fresh = false;
     if (r == PAYLOAD && p->fresh && now - p->latest.stamp >= D07_STALE_MS) p->fresh = false;
@@ -324,6 +350,13 @@ bool d12_admissible(const d12 *s, const ea_node *n, d12_route r, uint32_t now)
     if (r == STOP && (!s->stopping || !d07_can_stop(&s->payload) ||
                       t->simulated != d07_simulated(&s->payload))) return false;
     if (r == EPS && t->type == EPS_HEALTH && !s->eps.identified) return false;
+    if (t->type == EPS_SWITCH) {
+#ifdef D08_POWER_SIM
+        if (r != EPS || !d08_admissible(s, n, now)) return false;
+#else
+        return false;
+#endif
+    }
     if (r == RADIO && t->type == RADIO_HEALTH && !s->radio.identified) return false;
     return t->phase == SENDING && !t->pending_tx && !expired(r, t, now) &&
            t->boot == p->inventory.boot && (p->session || t->type == UL_HELLO);
@@ -391,8 +424,18 @@ void d12_tick(d12 *s, ea_node *n, uint32_t now, d12_send send)
         if (!cf_fragment(t->wire, t->length, request_id[r], (uint16_t)t->request, t->index, &f))
             return;
         uint32_t at = current(s, now);
-        if (expired(r, t, at)) timeout(s, r);
-        else if (d12_admissible(s, n, (d12_route)r, at) && send(n, (d12_route)r, &f)) {
+        if (expired(r, t, at)) {
+            timeout(s, r);
+            return;
+        }
+        if (!d12_admissible(s, n, (d12_route)r, at)) {
+#ifdef D08_POWER_SIM
+            /* Do not wait for a switch inhibit to clear mid-packet. */
+            if (t->type == EPS_SWITCH) fail_transaction(s, EPS);
+#endif
+            return;
+        }
+        if (send(n, (d12_route)r, &f)) {
             t->submitted = at;
             t->pending_tx = true;
         }
@@ -463,6 +506,13 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
     d12_transaction *t = &s->tx[r];
     d12_event *event = r == STOP ? &s->stop : t->type == PL_FIRE_CHECK ? &s->camera : NULL;
     d12_sample *out = event ? &event->reply : &s->peer[r].latest;
+#ifdef D08_POWER_SIM
+    if (t->type == EPS_SWITCH) {
+        d08_complete(s, p, now);
+        finish(s, EPS);
+        return;
+    }
+#endif
     if (p->type == UL_ERROR) {
         s->stats[r].rejected++;
         if (event) event->outcome = t->phase == WAIT_SAVED ? UNKNOWN : REJECTED;
@@ -502,6 +552,9 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
     if (p->type == RADIO_REPORT) memcpy(s->radio.body, p->payload, D09_SIZE);
     if (p->type == EPS_REPORT) {
         d08_accept(&s->eps, p->payload, t->release, now);
+#ifdef D08_POWER_SIM
+        d08_observe(s);
+#endif
         if (!s->eps.poll_ok) {
             /* Keep the previous session's raw sample as historical only. */
             s->stats[r].complete++;
@@ -576,6 +629,20 @@ static void fragment(d12 *s, const ea_node *n, d12_route r, const d12_received *
     bool matched = p.version == UL_VERSION && p.size <= BODY_LIMIT &&
                    p.origin == s->origin && p.request == t->request;
     bool valid = matched && p.sender && expected(t, &p);
+#ifdef D08_POWER_SIM
+    if (matched && t->type == EPS_SWITCH) {
+        /* Only a specific BUSY proves refusal. A generic link error can
+         * leave the operation unresolved, just like a lost A3. */
+        valid = p.sender && ((p.type == EPS_SWITCH_REPLY &&
+                d08_switch_reply(p.payload, p.size, s->power.target, s->power.sequence)) ||
+                (p.type == UL_ERROR && p.size == 1 && p.payload[0] == CF_BUSY));
+    }
+    if (matched && r == EPS && p.sender && p.sender != t->boot) {
+        suspend_peer(s, EPS);
+        stats->invalid++;
+        return;
+    }
+#endif
     if (!valid || p.sender != t->boot) {
         /* A stray packet cannot replace a boot or terminate the current
          * request. A matching good response can still win until expiry. */

@@ -119,7 +119,9 @@ A failed sensor leaves the other sources independently observable.
   Neither replaces U7 current. Verify [the fixed vector](../tests/test_eps_rev_b.py)
   against both endpoint implementations before connecting real sensors.
 
-No switch request, fault clearance, automatic cut, local sensor write or
-RF path exists in this integration. The simulator rejects ON and OFF.
+The STM32 and the original read-only responder keep ON and OFF inhibited.
+The [separate host simulation](eps_power.md) exercises guarded commands.
+UART reports the first sensor hold against the external-input fixture.
+No sample or session permits physical switching, fault clearance or RF.
 Actual EPS firmware, source calibration, PB15 reset behavior, PB9 and CAN
 branch startup, electrical limits and on-wire timing remain bench work.
