@@ -9,8 +9,9 @@
 
 static bool held, started, monitor, stall;
 static unsigned sent, feeds, holds;
+static d12 scheduler;
 static const char *input = "probe eps\n"; /* buffered before assignment check */
-static char capture[4096];
+static char capture[16384];
 static size_t used;
 
 void ea_hold_tx(void) { held = true; holds++; }
@@ -38,6 +39,7 @@ void ea_board_start(ea_node *n)
     assert(held && started);
     *n = (ea_node){.state = monitor ? EA_MONITOR : EA_SAFE, .position = monitor ? 2 : 1,
                    .primary = 1, .assembly = 42, .revision = 1, .boot = monitor ? 0x1800 : 0x1000};
+    d12_init(&scheduler, n, ihu_milliseconds());
 }
 
 int ihu_console_read(void) { return *input ? (unsigned char)*input++ : -1; }
@@ -54,9 +56,16 @@ size_t ihu_console_write(const char *data, size_t size)
 
 bool ea_send_probe(ea_node *n, uint8_t peer, uint32_t now)
 {
-    cf_frame f;
-    if (!ea_probe(n, peer, now, &f)) return false;
-    assert(!monitor && ea_allowed(n, &f) && peer == 2 && f.id == 0x700);
+    return d12_probe(&scheduler, n, peer, now);
+}
+
+void ea_payload(ea_node *n, bool ready) { d12_payload_ready(&scheduler, n, ready); }
+void ea_snapshot(ea_report *report) { report->queued = scheduler.probe; }
+
+static bool transmit(const ea_node *n, d12_route r, const cf_frame *f)
+{
+    assert(!monitor && ea_allowed(n, f) && r == DISCOVERY && f->data[1] == 2 && f->id == 0x700);
+    assert(ihu_milliseconds() >= 750);
     sent++;
     return true;
 }
@@ -64,7 +73,8 @@ bool ea_send_probe(ea_node *n, uint8_t peer, uint32_t now)
 void ea_poll(ea_node *n, uint32_t now)
 {
     static unsigned phase;
-    ea_expire(n, now);
+    if (scheduler.discovery_tx) d12_confirm(&scheduler, n, DISCOVERY, now, true);
+    d12_tick(&scheduler, n, now, transmit);
     assert(n->state == (monitor ? EA_MONITOR : EA_SAFE));
     if (!phase && now >= 50) {
         assert(!sent && !*input);
@@ -75,9 +85,10 @@ void ea_poll(ea_node *n, uint32_t now)
         assert(!sent && !*input);
         input = "probe radio\r\nprobe eps\n";
         phase++;
-    } else if (phase == 2 && now >= 1200) {
+    } else if (phase == 2 && now >= 1900) {
         assert(!stall && !*input && feeds >= 10 && !n->pending);
         assert(sent == (monitor ? 0u : 1u));
+        assert(strstr(capture, "D12 stop") && strstr(capture, "D12 discovery"));
         assert(strstr(capture, monitor ? "state=MONITOR" : "state=SAFE"));
         assert(strstr(capture, "reset=0000002a") && strstr(capture, "git=1234567"));
         _Exit(0);

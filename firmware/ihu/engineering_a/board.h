@@ -1,5 +1,17 @@
 #pragma once
-#include "authority.h"
+#include "traffic.h"
+
+typedef struct {
+    d12_stats stats[ROUTES];
+    uint32_t boots[ROUTES], samples[ROUTES], stamps[ROUTES];
+    unsigned routine_peak, burst_peak;
+    uint32_t routine_excess, burst_excess;
+    uint8_t queued;
+    bool fresh[ROUTES];
+} ea_report;
+
+void ea_snapshot(ea_report *report);
+void ea_payload(ea_node *node, bool ready);
 
 void ea_hold_tx(void);
 void ea_board_start(ea_node *node);

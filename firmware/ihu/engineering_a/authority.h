@@ -17,6 +17,7 @@ typedef struct {
     dr_status observation;
     uint16_t nonce, last_id, observed_nonce;
     uint8_t pending;
+    bool payload_ready;
 } ea_node;
 
 typedef bool (*ea_append)(unsigned index, uint64_t value);
