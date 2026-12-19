@@ -3,7 +3,16 @@
 extern void ihu_runtime_panic(unsigned reason);
 #define configUSE_PREEMPTION 1
 #define configUSE_TIME_SLICING 1
+#ifdef IHU_STM32
+#define configCPU_CLOCK_HZ 16000000
+#define configENABLE_MPU 0
+#define configENABLE_FPU 0
+#define xPortPendSVHandler PendSV_Handler
+#define vPortSVCHandler SVC_Handler
+#define xPortSysTickHandler SysTick_Handler
+#else
 #define configCPU_CLOCK_HZ 125000000
+#endif
 #define configTICK_RATE_HZ 1000
 #define configMAX_PRIORITIES 6
 #define configMINIMAL_STACK_SIZE 256
@@ -31,7 +40,7 @@ extern void ihu_runtime_panic(unsigned reason);
 #define configCHECK_FOR_STACK_OVERFLOW 2
 #define configUSE_MALLOC_FAILED_HOOK 0
 /* snprintf/sscanf run in both the application and USB task. */
-#if defined(PICO_RP2040) && PICO_RP2040
+#if defined(IHU_STM32) || (defined(PICO_RP2040) && PICO_RP2040)
 #define configUSE_NEWLIB_REENTRANT 1
 #endif
 #define configUSE_TRACE_FACILITY 1

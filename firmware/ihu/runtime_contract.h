@@ -7,8 +7,15 @@
 #define IHU_UHF_STARTUP 0
 #endif
 /* Commands are numbered without wrap; overflow fails closed until reset. */
+#ifdef IHU_STM32
+/* Each entry reserves a 1 KiB record. The app reserves 32 free slots
+ * before admitting a console command, including the 17-line fault dump. */
+enum { IHU_REPLY_QUEUE = 36 };
+#else
+enum { IHU_REPLY_QUEUE = 48 };
+#endif
 enum {IHU_COMMAND_SIZE=40,IHU_COMMAND_QUEUE=4,IHU_CAN_RX_QUEUE=64,
-      IHU_RECORD_SIZE=1024,IHU_REPLY_QUEUE=48,IHU_CONTROL_REPLY_QUEUE=8,IHU_LOG_QUEUE=16};
+      IHU_RECORD_SIZE=1024,IHU_CONTROL_REPLY_QUEUE=8,IHU_LOG_QUEUE=16};
 enum {IHU_SUPERVISOR,IHU_CAN,IHU_APP,IHU_SENSOR,IHU_SCHEDULE,IHU_USB,IHU_TASKS};
 /* Task IDs are separate from queue constants. */
 typedef struct {uint32_t sequence;char line[IHU_COMMAND_SIZE];} ihu_command;

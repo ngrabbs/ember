@@ -568,7 +568,7 @@ static void boot_banner(void) {
 }
 static void uhf_startup_step(void) {
     uint32_t now=now_ms();
-    bool live=stdio_usb_connected();
+    bool live=ihu_console_connected();
     if(live && !uhf_startup.usb){
         uhf_startup.banner_shown=false;
         uhf_startup.shown=0;
