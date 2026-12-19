@@ -10,9 +10,13 @@
 enum { CORE_HZ = 16000000u, UART_BAUD = 115200u, RX_SIZE = 128u, I2C_TIMEOUT_MS = 10u };
 static uint8_t uart_rx[RX_SIZE];
 static volatile uint8_t rx_head, rx_tail;
+#ifndef IHU_ENGINEERING_A
 static I2C_HandleTypeDef i2c;
+#endif
 static uint32_t reset_reason;
+#ifndef IHU_ENGINEERING_A
 static uint32_t boot_id;
+#endif
 
 static struct {
     uint32_t cookie, generation, panic;
@@ -22,7 +26,9 @@ void _init(void) {}
 
 uint32_t ihu_milliseconds(void) { return TIM2->CNT; }
 uint32_t HAL_GetTick(void) { return ihu_milliseconds(); }
+#ifndef IHU_ENGINEERING_A
 uint32_t ihu_boot_id(void) { return boot_id; }
+#endif
 uint32_t ihu_reset_reason(void) { return reset_reason; }
 
 void ihu_device_id(char *id, size_t size)
@@ -58,7 +64,6 @@ void ihu_board_init(void)
     NVIC_SetPriority(USART3_4_5_6_LPUART1_IRQn, 2);
     NVIC_EnableIRQ(USART3_4_5_6_LPUART1_IRQn);
 
-    const uint32_t *uid = (const uint32_t *)UID_BASE;
     uint32_t flags = RCC->CSR;
     if (retention.cookie != 0x49485542u || (flags & RCC_CSR_PWRRSTF)) {
         retention.cookie = 0x49485542u;
@@ -69,9 +74,12 @@ void ihu_board_init(void)
     retention.panic = 0;
     RCC->CSR |= RCC_CSR_RMVF;
 
-    /* Boot correlation token. Retain the generation across software resets. */
+#ifndef IHU_ENGINEERING_A
+    /* Standalone board only. Engineering A reserves a flash boot ID before CAN. */
+    const uint32_t *uid = (const uint32_t *)UID_BASE;
     boot_id = uid[0] ^ uid[1] ^ uid[2] ^ (++retention.generation * 0x9e3779b9u);
     if (!boot_id) boot_id = 1;
+#endif
 }
 
 void USART3_4_5_6_LPUART1_IRQHandler(void)
@@ -132,6 +140,7 @@ _Noreturn void ihu_board_reset(uint32_t reason)
     for (;;) {}
 }
 
+#ifndef IHU_ENGINEERING_A
 void ihu_i2c_init(void)
 {
     RCC->IOPENR |= RCC_IOPENR_GPIOAEN | RCC_IOPENR_GPIOBEN;
@@ -182,6 +191,8 @@ bool ihu_i2c_receive(uint8_t address, uint8_t *data, size_t size)
 {
     return i2c_result(HAL_I2C_Master_Receive(&i2c, address << 1, data, size, I2C_TIMEOUT_MS)) == EPS_OK;
 }
+
+#endif
 
 /* Newlib's formatted input/output uses a small heap outside the RTOS stacks. */
 extern char _heap_start, _heap_end;

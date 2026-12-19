@@ -6,6 +6,9 @@ The Internal Housekeeping Unit reads EPS and GPS, manages spacecraft modes,
 and exchanges commands and telemetry with the transceiver, payload, and
 Walter MCU. Choose the guide for the hardware on your bench.
 
+- **[Engineering A dual STM32](engineering_a/README.md)** uses one image and
+  separate UID records for A and B. This D04 ground build supports local
+  diagnostics and explicit CAN A discovery only. Bench acceptance is open.
 - **RP2040 CAN Feather** is the default target. The instructions below
   cover this board. Its recorded UHF bench build is
   [IHU 0.32.0](releases/0.32.0/README.md). The earlier
