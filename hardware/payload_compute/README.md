@@ -16,6 +16,8 @@ The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.m
 
 ### Review status
 
+**Fit 6 ground prototype** moves the Wi-Fi socket and retainer, grounds the Jetson mounts, adjusts the PCIe escapes and corrects U19 paste and U4 solder mask. Use the [matching quote files and release checks](review/ground-prototype/README.md). Hold the order pending manufacturer and fit confirmation.
+
 - **Routing** — KiCad 10.0.0 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
 - **Schematic** — KiCad 10.0.0 ERC found zero errors and zero warnings across 18 sheets. The [schematic review](#schematic-review) records the terminal models and wiring checks.
 - **3D assembly** — All 149 fitted references appear in the [STEP assembly review](Models.md). J2, U6, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. The [ground prototype manufacturing package](review/ground-prototype/README.md) uses this revision. J2 is hand-installed. Check the selected BOM and all 148 factory placements per board before ordering.

@@ -1,8 +1,8 @@
 # PAYLOAD compute assembly review
 
-[KiCad project](kicad/payload_compute_20261124.kicad_pro) · [Top view](review/Top3D.png) · [Bottom view](review/Bottom3D.png)
+[KiCad project](kicad/payload_compute_20261124.kicad_pro) · [Fit 6 clearances](review/ground-prototype/clearance.png) · [Previous top view](review/Top3D.png) · [Previous bottom view](review/Bottom3D.png)
 
-![PAYLOAD compute with the two stack headers at left, module socket in the center and the fan header at the lower edge](review/Top3D.png)
+The historical renders and full STEP inventory below predate Fit 6. Use the current PCB for placement and the [Fit 6 review](review/ground-prototype/README.md) for the changed interfaces.
 
 Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Alt+3**. Check `KICAD10_3DMODEL_DIR` if standard packages are missing. From the [project directory](kicad/), export the fitted board with
 
@@ -38,7 +38,8 @@ The shared reset revision covered all 148 fitted references. Across 10,878 bound
 - **J2** moved from (166.30, 148.60) to (166.30, 147.35) mm at pin 1. The previous housing extended 0.56 mm past the straight lower edge. The nominal housing is now about 0.68 mm inside the outline at the closest point near the curved cutout. The fabrication outline, silk and courtyard now follow the housing. The only track edit shortened the 0.60 mm wide fan supply by 1.25 mm. Pin 1 connects to In1.Cu and In4.Cu. Pins 3 and 4 remain unused.
 - **Fan assembly** needs a finished-hole check. The board specifies 0.64 mm versus 0.50 mm in the ACES layout. The nominal rectangular lead diagonal is about 0.47 mm and the independent upper dimension limits give about 0.58 mm. Check lead corner geometry, plating tolerance, solder fill, mating access and the placement origin with the assembler before changing drill size.
 - **H1 and H2** meet at the spacer faces with zero modeled common volume. A section through the PCB verified all 104 stack tails and four J2 pins within 0.001 mm of the hole centers. Nominal H2 body clearance to the nearest MH1/MH2 copper is about 0.38 mm. Verify real paired sockets, screw heads, washers, and tail protrusion under the board.
-- **J1 and J3** have 1.35 mm between the modeled bounding boxes along X and about 1.47 mm between the nearest modeled surfaces. Check the installed cards, latch travel and insertion paths. The sockets alone cannot establish these clearances.
+- **J1 and J3** have 0.850 mm separation along X and 1.025 mm minimum modeled surface separation after shifting J1 and MH7 to X = 125.900 mm. The [planned AzureWave card](https://www.giadatech.com/vancheerfile/files/2025/3/AW-CB375NF-Datasheet.pdf#page=22) at 22.15 mm width clears H1 by 0.341 mm at nominal alignment. The assumed 2.33 mm underside height leaves 0.580 mm above U22. Check actual card, antenna, insertion, header play and lateral tolerances. Keep the MH7 insulating seat at or below 4 mm diameter and check its 0.295 mm nominal margin to reset copper.
+- **MH5 and MH6** provide exposed plated GND seats. Confirm the [NVIDIA support geometry](https://forums.developer.nvidia.com/uploads/short-url/eUgfZtVGkZ3B8V26oSSEbS3rZHL.pdf#page=22) for the 9.2 mm socket class, including 6.57 ±0.10 mm height. Prefer conductive 4 mm round feet with less than 0.20 mm total offset. A full 4.5 mm across-flats hex has only 0.123 mm nominal clearance to a masked 3.3 V via at MH5. Confirm screw head clearance, torque and bond resistance before installing the module.
 
 ## Courtyard review
 
@@ -48,6 +49,6 @@ KiCad 10.0.0 reported six overlaps before the courtyard update and none afterwar
 | --- | --- | --- |
 | H1, H2 | Each front rectangle is 5.08 × 66.75 mm. Their edges meet on the spacer seam. The rear rectangles are 4.84 × 65.80 mm, extending 0.25 mm beyond the outer pad edges. | The spacer spans 5.08 mm. The 66.548 mm housing has 0.101 mm at each end. The shared PAYLOAD footprint uses the tight end allowance from [EPS Rev B H2](../eps/kicad/libraries/Ember_Stack.pretty/Samtec_ESQ-126-39-G-D_EMBER_H2.kicad_mod). The nearest other modeled body is R25, at least 0.516 mm from H1 in plan view. |
 | MH1–MH4 | The shared round mounting pad uses a 3.40 mm front radius as on the [EPS stack holes](../eps/kicad/libraries/Ember_Stack.pretty/MountingHole_3.18mm_Plated_6.35mmPad_RoundCourtyard.kicad_mod). A 3.675 mm rear radius reserves space on the opposite face. | The 3.18 mm drill and 6.35 mm pad remain unchanged. MH1 and MH2 centers are 3.556 mm from H2’s nominal body. The nearest front courtyard boundaries are 0.055 mm apart. Check actual washers, fastener offset and assembly tolerances. |
-| J1, J3 | Only the J1 boundary facing J3 moved, by 0.274 mm. The two front courtyards have a 0.125 mm gap. | The [TE 2199230-4](https://www.te.com/en/product-2199230-4.html) body spans 21.9 mm. Its revised boundary still extends 0.75 mm beyond the body and outer pad edge toward J3. J3 is unchanged. |
+| J1, J3 | The front courtyards have a 0.050 mm gap. J3 is unchanged. | The [TE 2199230-4](https://www.te.com/en/product-2199230-4.html) body spans 21.9 mm. The Fit 6 boundary extends 0.325 mm beyond the body and outer pad toward J3, down from 0.750 mm. Confirm the local allowance with the assembler. |
 
-These dimensions describe this placement. The shared header courtyard has no lateral allowance beyond the spacer. Recheck exterior space when moving nearby parts, and verify the hardware stack before ordering. At the courtyard checkpoint, the 11 Gerbers and two drill files matched the previous J2-inset revision except for creation timestamps. The position CSV matched byte for byte. See the [board review status](README.md#review-status) for schematic and power qualification.
+The shared header courtyard has no lateral allowance beyond the spacer. Verify the stack and physical tolerances before ordering. See [board review status](README.md#review-status) for schematic and power qualification.
