@@ -12,7 +12,10 @@ command history and display buckets are independent.
 
 See the [operator guide](README.md) for displays and commands.
 The retired `grabbs-ground` application belongs on its own host. The operational
-preparer removes its instance entry and injected timeline header from this server.
+preparer removes its instance entry and complete marked timeline blocks from
+`yamcs.yaml`, leaving the instance definition and archive in place. If the
+timeline markers are incomplete or nested, preparation stops before writing.
+Compare the markers with the backup before trying again.
 
 ## IHU-requested UHF telemetry
 

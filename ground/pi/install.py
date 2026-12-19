@@ -16,7 +16,6 @@ def cmd(*args):
 def install(args):
     if os.geteuid() != 0:
         raise SystemExit('Run with sudo; prepare a private password file first.')
-    check_http_port()
     password = args.hotspot_password_file.read_text().strip()
     if not 8 <= len(password) <= 63 or not password.isascii():
         raise SystemExit('Hotspot password must be 8..63 ASCII characters.')
@@ -25,6 +24,7 @@ def install(args):
     env = repo / 'ground/yamcs/.env'
     if not env.exists():
         raise SystemExit('Provision Yamcs and its runtime first; .env is missing.')
+    check_http_port(env.parent)
     backup = Path('/var/backups/ember-ground') / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     backup.mkdir(parents=True, mode=0o700)
     shutil.copy2(env, backup / 'yamcs.env')
