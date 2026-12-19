@@ -238,7 +238,8 @@ static bool read_only(const ea_node *n, d12_route r, const cf_frame *f)
     switch (r) {
     case EPS: return f->id == EPS_TX && (type == UL_HELLO || type == UL_FIRMWARE_INFO ||
                                          (type == EPS_HEALTH && traffic.eps.identified));
-    case RADIO: return f->id == CF_IHU_ID && (type == UL_HELLO || type == RADIO_HEALTH);
+    case RADIO: return f->id == CF_IHU_ID && (type == UL_HELLO || type == UL_FIRMWARE_INFO ||
+                                              (type == RADIO_HEALTH && traffic.radio.identified));
     case PAYLOAD: return n->payload_ready && f->id == CF_PAYLOAD_REQUEST_ID &&
                          (type == UL_HELLO || type == PL_STATUS);
     default: return false;
@@ -341,9 +342,9 @@ void ea_poll(ea_node *n, uint32_t now)
     }
 }
 
-bool ea_eps_selected(void)
+bool ea_health_selected(void)
 {
-    return traffic.peer[EPS].inventory.seen;
+    return traffic.peer[EPS].inventory.seen || traffic.peer[RADIO].inventory.seen;
 }
 
 void ea_snapshot(ea_report *report)
@@ -362,4 +363,5 @@ void ea_snapshot(ea_report *report)
     report->burst_excess = traffic.burst.excess;
     report->queued = traffic.probe;
     report->eps = traffic.eps;
+    report->radio = traffic.radio;
 }

@@ -9,9 +9,10 @@ typedef struct {
     uint8_t queued;
     bool fresh[ROUTES];
     d08_health eps;
+    d09_health radio;
 } ea_report;
 
-bool ea_eps_selected(void);
+bool ea_health_selected(void);
 void ea_snapshot(ea_report *report);
 void ea_payload(ea_node *node, bool ready);
 

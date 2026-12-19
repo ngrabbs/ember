@@ -94,6 +94,7 @@ static void finish(d12 *s, d12_route r)
 static void suspend_peer(d12 *s, d12_route r)
 {
     if (r == PAYLOAD) finish(s, STOP);
+    if (r == RADIO) s->radio.identified = false;
     if (r == EPS) s->eps.identified = s->eps.poll_ok = false;
     finish(s, r);
     d12_peer *p = &s->peer[r];
@@ -109,14 +110,15 @@ static void invalidate(d12 *s, d12_route r)
     suspend_peer(s, r);
     s->peer[r].latest = (d12_sample){0};
     if (r == EPS) s->eps = (d08_health){0};
+    if (r == RADIO) s->radio = (d09_health){0};
 }
 
 static void fail_transaction(d12 *s, d12_route r)
 {
     const d12_transaction *t = &s->tx[r];
-    if (r == EPS && t->type == UL_FIRMWARE_INFO) {
+    if ((r == EPS || r == RADIO) && t->type == UL_FIRMWARE_INFO) {
         /* A missing or rejected identity requires an explicit re-probe. */
-        suspend_peer(s, EPS);
+        suspend_peer(s, r);
         return;
     }
     if (r != STOP && t->type == polls[r]) {
@@ -262,6 +264,7 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
         d08_age(&s->eps, now);
         if (s->eps.health_age_ms >= EPS_STALE_MS) p->fresh = false;
     }
+    if (r == RADIO && p->fresh && now - p->latest.stamp >= D09_LOSS_MS) p->fresh = false;
     if (!due(now, p->next_poll)) return;
     uint32_t release = p->next_poll;
     uint32_t slots = 1 + (now - release) / PERIOD_MS;
@@ -271,7 +274,8 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
     s->stats[r].skipped += slots - 1;
     release += (slots - 1) * PERIOD_MS;
     uint8_t next = p->session ? polls[r] : UL_HELLO;
-    if (r == EPS && p->session && !s->eps.identified) next = UL_FIRMWARE_INFO;
+    if (p->session && ((r == EPS && !s->eps.identified) || (r == RADIO && !s->radio.identified)))
+        next = UL_FIRMWARE_INFO;
     if (now - release >= SHORT_MS || (n->pending && peer_route(n->pending) == r) ||
         !begin(s, r, next, release))
         s->stats[r].skipped++;
@@ -289,6 +293,7 @@ bool d12_admissible(const d12 *s, const ea_node *n, d12_route r, uint32_t now)
     if ((r == PAYLOAD || r == STOP) && !n->payload_ready) return false;
     if (r == PAYLOAD && s->stopping) return false;
     if (r == EPS && t->type == EPS_HEALTH && !s->eps.identified) return false;
+    if (r == RADIO && t->type == RADIO_HEALTH && !s->radio.identified) return false;
     return t->phase == SENDING && !t->pending_tx && !expired(r, t, now) &&
            t->boot == p->inventory.boot && (p->session || t->type == UL_HELLO);
 }
@@ -411,7 +416,7 @@ static bool expected(const d12_transaction *t, const ul_packet *p)
         return p->type == UL_FIRMWARE_INFO_ACK && fi_valid(p->payload, p->size) &&
                ul_u32(p->payload + 24) == p->sender;
     case EPS_HEALTH: return p->type == EPS_REPORT && d08_valid(p->payload, p->size);
-    case RADIO_HEALTH: return p->type == RADIO_REPORT && p->size == 32;
+    case RADIO_HEALTH: return p->type == RADIO_REPORT && d09_valid(p->payload, p->size);
     case PL_STATUS: return p->type == PL_STATUS_ACK && pl_report_valid(p->payload, p->size, p->sender);
     case PL_FIRE_CHECK: return p->type == PL_FIRE_RESULT && pl_fire_valid(p->payload, p->size, t->boot);
     case STOP_REQUEST:
@@ -437,9 +442,14 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
         s->peer[r].failures = 0;
         s->peer[r].fresh = false;
     } else if (p->type == UL_FIRMWARE_INFO_ACK) {
-        memcpy(s->eps.identity, p->payload, FI_SIZE);
-        s->eps.identified = true;
-        s->eps.rebaseline = s->eps.received;
+        if (r == RADIO) {
+            memcpy(s->radio.identity, p->payload, FI_SIZE);
+            s->radio.identified = true;
+        } else {
+            memcpy(s->eps.identity, p->payload, FI_SIZE);
+            s->eps.identified = true;
+            s->eps.rebaseline = s->eps.received;
+        }
     } else if (p->type == STOP_ACCEPT) {
         s->stop.outcome = ACCEPTED;
         s->stop.accepted = now;
@@ -450,6 +460,7 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
          * action exists, even for a structurally valid final report. */
         event->outcome = REPORTED;
     }
+    if (p->type == RADIO_REPORT) memcpy(s->radio.body, p->payload, D09_SIZE);
     if (p->type == EPS_REPORT) {
         d08_accept(&s->eps, p->payload, t->release, now);
         if (!s->eps.poll_ok) {

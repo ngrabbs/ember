@@ -7,6 +7,37 @@
   "kinds": {"command": 0, "telemetry": 1, "response": 2},
   "endpoints": {"ground": 1, "ihu": 2, "comms": 3, "payload": 4},
   "can_services": {
+    "Y24_RADIO_HEALTH": {
+      "status": "provisional bench layout",
+      "node": 2, "request_id": 1808, "reply_id": 1809,
+      "query_type": 168, "report_type": 169, "body_bytes": 32,
+      "version": 1, "board": 24,
+      "modes": {"MUTED": 0, "RX_ONLY": 1, "FAULT": 2, "MUTE_UNVERIFIED": 3},
+      "checks": {"TX_INHIBIT": 1, "CAN_A": 2, "CAN_B": 4, "CLOCK": 8, "ADC": 16,
+                 "B_STANDBY": 32, "TX_LOW": 64, "DATA_LOW": 128},
+      "faults": {"NONE": 0, "MUTE": 1, "CLOCK": 2, "CAN": 3, "ADC": 4, "PIN": 5},
+      "fields": [
+        {"name": "version", "type": "u8"},
+        {"name": "board", "type": "u8"},
+        {"name": "mode", "type": "u8"},
+        {"name": "checks", "type": "u8"},
+        {"name": "reg3", "type": "u8"},
+        {"name": "clock_status", "type": "u8"},
+        {"name": "tec", "type": "u8"},
+        {"name": "rec", "type": "u8"},
+        {"name": "uptime_ms", "type": "u32"},
+        {"name": "decoded", "type": "u32"},
+        {"name": "rejected", "type": "u32"},
+        {"name": "dropped", "type": "u32"},
+        {"name": "rf_queue", "type": "u8"},
+        {"name": "eflg", "type": "u8"},
+        {"name": "cnf1", "type": "u8"},
+        {"name": "cnf2", "type": "u8"},
+        {"name": "cnf3", "type": "u8"},
+        {"name": "fault", "type": "u8"},
+        {"name": "windows", "type": "u16"}
+      ]
+    },
     "EPS_REV_B_HEALTH": {
       "status": "provisional bench layout",
       "node": 1, "request_id": 1696, "reply_id": 1697,

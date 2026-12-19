@@ -29,6 +29,7 @@ static void connect(d12_route r)
     dr_seen(&s.peer[r].inventory, 0, 0x2000 + r);
     s.peer[r].session = true;
     if (r == EPS) s.eps.identified = true;
+    if (r == RADIO) s.radio.identified = true;
     s.peer[r].fresh = true; /* fixture starts after a successful status exchange */
     if (r == PAYLOAD) d12_payload_ready(&s, &n, true);
 }
@@ -80,6 +81,10 @@ static ul_packet response(d12_route r, uint8_t type, uint16_t size)
     if (type == UL_FIRMWARE_INFO_ACK) {
         p.payload[0] = 1;
         ul_p32(p.payload + 24, t->boot);
+    }
+    if (type == RADIO_REPORT) {
+        d09_report report = {.checks = D09_READY, .enable = 0xff, .cnf = {0, 0xf0, 0x86}};
+        d09_encode(p.payload, &report);
     }
     if (type == EPS_REPORT) {
         p.payload[0] = D08_VERSION;
@@ -993,8 +998,88 @@ static void eps_reconnect(void)
     }
 }
 
+/* Exercise both production codecs and state machines on one virtual bus. */
+#define D09_REVISION 1
+#define D09_PRIMARY_B 0
+#define FW_MAJOR 0
+#define FW_MINOR 41
+#define FW_PATCH 0
+#define FW_DIRTY 1
+#define FW_GIT "00112233445566778899aabbccddeeff00112233"
+#include "../../transceiver/d09_peer.h"
+
+static void radio_link(void)
+{
+    reset(0);
+    d09_peer peer = {.boot = 42, .report = {.checks = D09_READY, .enable = 0xff,
+                       .cnf = {0, 0xf0, 0x86}, .decoded = 7, .windows = 99}};
+    assert(d12_probe(&s, &n, 2, 0));
+    uint32_t prior = 0;
+    unsigned frames = 0;
+    for (unsigned at = 0; at < 4500; ++at) {
+        d12_route route = tick(at);
+        if (route != ROUTES) {
+            assert(route == DISCOVERY || route == RADIO);
+            d09_receive(&peer, &last, at);
+        }
+        cf_frame f;
+        if (d09_next(&peer, at, &f)) {
+            if (f.id == CF_COMMS_ID) {
+                assert(at - prior >= 2);
+                prior = at;
+                frames++;
+            } else assert(f.id == 0x702);
+            d12_push(&rx, &f, at + 1);
+            d09_sent(&peer, at, true);
+            if (peer.phase == D09_LIVE) {
+                peer.report.mode = D09_RX;
+                peer.report.enable = 0xfd;
+            }
+        }
+        if (at == 1300) assert(s.peer[RADIO].session && !s.radio.identified);
+        if (at == 2300) assert(s.radio.identified && !s.peer[RADIO].fresh && !s.eps.identified);
+        if (at == 3300) assert(s.peer[RADIO].fresh && s.radio.body[2] == D09_MUTED);
+    }
+    assert(frames == 6 + 14 + 2 * 14 && s.stats[RADIO].complete == 4);
+    assert(ul_u32(s.radio.identity + 24) == 42 && s.radio.body[2] == D09_RX);
+    assert(s.radio.body[4] == 0xfd && ul_u32(s.radio.body + 12) == 7);
+    assert(ul_u16(s.radio.body + 30) == 99 && s.peer[RADIO].fresh);
+    for (unsigned i = 5250; i <= 5262; ++i) tick(i);
+    ul_packet pkt = response(RADIO, RADIO_REPORT, D09_SIZE);
+    const unsigned fields[] = {0, 1, 2, 3, 4, 5, 24, 25, 26, 29};
+    for (unsigned i = 0; i < sizeof(fields)/sizeof(*fields); i++) {
+        ul_packet bad = pkt;
+        bad.payload[fields[i]] ^= 0x80;
+        feed(RADIO, &bad, 5270 + i, 0);
+        assert(s.tx[RADIO].phase == WAIT_REPLY && s.radio.body[2] == D09_RX);
+    }
+    pkt.payload[3] &= ~D09_INHIBIT;
+    feed(RADIO, &pkt, 5300, 0);
+    tick(5500);
+    assert(!s.peer[RADIO].fresh && s.peer[RADIO].session);
+    for (unsigned i = 6250; i <= 8500; ++i) tick(i);
+    assert(s.peer[RADIO].needs_probe && !s.radio.identified && !s.peer[RADIO].session);
+    assert(d12_probe(&s, &n, 2, 8600) && tick(8750) == DISCOVERY);
+    cf_frame reply;
+    assert(dr_respond(&last, 2, 43, &reply));
+    d12_push(&rx, &reply, 8751);
+    tick(8751);
+    assert(!s.peer[RADIO].latest.request && !s.radio.identity[1]);
+    for (unsigned i = 9250; i <= 9260; ++i) tick(i);
+    answer(RADIO, UL_HELLO_ACK, 0, 9280);
+    for (unsigned i = 10250; i <= 10260; ++i) tick(i);
+    ul_packet id = response(RADIO, UL_FIRMWARE_INFO_ACK, FI_SIZE);
+    ul_p32(id.payload + 24, 42);
+    feed(RADIO, &id, 10290, 0);
+    tick(10500);
+    assert(!s.radio.identified && s.peer[RADIO].needs_probe && !s.peer[RADIO].session);
+    assert(!s.eps.received && !s.eps.identified);
+}
+
 int main(void)
 {
+    radio_link();
+    puts("PASS D09 paired IHU/Y24 discovery, identity, health, invalid reports and loss");
     eps_integration();
     eps_degraded();
     eps_interface();

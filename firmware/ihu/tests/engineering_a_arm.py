@@ -199,7 +199,7 @@ def check_console(image, symbols, pair):
 
 
 def check_traffic(image, symbols, pair, snapshot_size):
-    def primary():
+    def primary(peer=1):
         board = Board(image, symbols, pair.a, pair.record('A'))
         board.call('ea_board_start')
         assert board.get(TXBC) & (1 << 24)  # identifier priority
@@ -207,7 +207,7 @@ def check_traffic(image, symbols, pair, snapshot_size):
         assert board.get(FLASH + 4 * (16 + 21)) == symbols['TIM16_FDCAN_IT0_IRQHandler'] | 1
         assert board.get(0xe000e100) & (1 << 21)
         assert not board.call('ea_send_probe', 4, 0)
-        assert board.call('ea_send_probe', 1, 0)
+        assert board.call('ea_send_probe', peer, 0)
         board.put(PSR, IDLE)
         board.call('ea_poll', 749)
         assert not board.get(TXBAR)
@@ -286,13 +286,13 @@ def check_traffic(image, symbols, pair, snapshot_size):
         return dict(sent=raw[13], missed=raw[21], complete=raw[24], boot=raw[79],
                     sample=raw[85], stamp=raw[91], fresh=bool(board.cpu.mem_read(address + 402, 1)[0]))
 
-    def request(board, at, kind, count):
+    def request(board, at, kind, count, route=0x6a0):
         frames = []
         for t in range(at, at + 3 * count):
             board.put(TXBAR, 0)
             board.call('ea_poll', t)
             if board.get(TXBAR):
-                assert board.get(TX) >> 18 == 0x6a0
+                assert board.get(TX) >> 18 == route
                 size = board.get(TX + 4) >> 16 & 15
                 frames.append(bytes(board.cpu.mem_read(TX + 8, size)))
         assert len(frames) == count
@@ -427,6 +427,34 @@ def check_traffic(image, symbols, pair, snapshot_size):
     out = observe(board, base + 5000, health(32776, base + 5012))
     assert 'U6=valid' in out and 'ibat_ua=-44424' in out
     print('PASS D08 linked UART isolation, conflicting data, status age and same-boot recovery')
+
+    # Exercise the linked allowlist, identity binding and UART.
+    board = primary(2)
+    board.call('ea_poll', 750)
+    assert board.get(TX) >> 18 == 0x700
+    board.put(TXBTO, 1)
+    header = bytes(board.cpu.mem_read(TX + 8, 4))
+    assert header[:2] == bytes([1, 2])
+    incoming(board, F0, RX0, 0x702, header + (42).to_bytes(4, 'big'), 751)
+    board.call('ea_poll', 751)
+    identity = struct.pack('>BBBB20sII', 0, 41, 0, 0, bytes(range(20)), 42, 2000)
+    rx = bytes.fromhex('011801fffd00020300001000000000070000000800000009000000f086000063')
+    for at, kind, data in [(1250, 1, b''), (2250, 0x18, identity), (3250, 0xa8, rx)]:
+        query = request(board, at, kind, 7 if kind == 0xa8 else 6, 0x710)
+        assert query.payload == ((42).to_bytes(4, 'big') if kind == 0xa8 else b'')
+        for i, f in enumerate(fragments(Packet(kind + 1, 42, query.origin, query.request, data))):
+            t = at + 30 + 2 * i
+            incoming(board, F0, RX0, 0x711, f, t)
+            board.call('ea_poll', t)
+    out = serial(board)
+    assert 'D09 radio boot=42 fw=0.41.0' in out and 'Y24=receive_only' in out
+    assert 'tx_inhibited=1' in out and 'windows=99 decoded=7 rejected=8 dropped=9' in out
+    assert 'D08 EPS_REV_B identity=unavailable' in out
+    request(board, 4250, 0xa8, 7, 0x710)
+    board.call('ea_poll', 4500)
+    out = serial(board)
+    assert 'D09 live=0 health=historical' in out and 'Y24=receive_only' not in out
+    print('PASS D09 linked radio identity, RX-only health and failed poll on UART')
 
     for arrival, sampled in [(3249, 3249), (3250, 3250), (3250, 3249)]:
         board = primary()

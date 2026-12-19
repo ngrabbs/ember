@@ -51,6 +51,16 @@ static const char *quality(d08_quality q)
     return names[q];
 }
 
+static void git_string(const uint8_t *id, char git[41])
+{
+    for (unsigned i = 0; i < 20; ++i) {
+        static const char hex[] = "0123456789abcdef";
+        git[2*i] = hex[id[4+i] >> 4];
+        git[2*i+1] = hex[id[4+i] & 15];
+    }
+    git[40] = 0;
+}
+
 /* Format only the private queue copy, never the CAN owner's live state. */
 static void eps_status(ea_report *report, char *text, size_t capacity)
 {
@@ -62,12 +72,7 @@ static void eps_status(ea_report *report, char *text, size_t capacity)
     }
     const uint8_t *id = h->identity;
     char git[41];
-    for (unsigned i = 0; i < 20; ++i) {
-        static const char hex[] = "0123456789abcdef";
-        git[2*i] = hex[id[4+i] >> 4];
-        git[2*i+1] = hex[id[4+i] & 15];
-    }
-    git[40] = 0;
+    git_string(id, git);
     int size = snprintf(text, capacity, "D08 EPS_REV_B boot=%" PRIu32
         " fw=%u.%u.%u dirty=%u git=%s sample=%" PRIu32 "\r\n",
         ul_u32(id + 24), id[0], id[1], id[2], id[3], git, report->samples[EPS]);
@@ -150,6 +155,40 @@ static void eps_status(ea_report *report, char *text, size_t capacity)
     }
 }
 
+static void radio_status(ea_report *report, char *text, size_t capacity)
+{
+    const d09_health *radio = &report->radio;
+    if (!radio->identified) {
+        const char msg[] = "D09 radio identity=unavailable health=unavailable\r\n";
+        output(msg, sizeof(msg) - 1, sizeof(msg));
+        return;
+    }
+    const uint8_t *id = radio->identity;
+    char git[41];
+    git_string(id, git);
+    int size = snprintf(text, capacity, "D09 radio boot=%" PRIu32 " fw=%u.%u.%u dirty=%u git=%s\r\n",
+                        ul_u32(id + 24), id[0], id[1], id[2], id[3], git);
+    output(text, size, capacity);
+    uint32_t age = ihu_milliseconds() - report->stamps[RADIO];
+    if (!report->fresh[RADIO] || age >= D09_LOSS_MS) {
+        report->fresh[RADIO] = false;
+        size = snprintf(text, capacity, "D09 live=0 health=%s\r\n",
+                        report->samples[RADIO] ? "historical" : "unavailable");
+    } else {
+        const uint8_t *p = radio->body;
+        static const char *const modes[] = {"muted", "receive_only", "fault", "mute_unverified"};
+        size = snprintf(text, capacity,
+            "D09 live=1 age_ms=%" PRIu32 " Y24=%s fault=%u tx_inhibited=%u checks=%02x"
+            " reg3=%02x clock=%02x uptime_ms=%" PRIu32 " cnf=%02x,%02x,%02x"
+            " eflg=%02x tec=%u rec=%u rf_queue=%u windows=%u decoded=%" PRIu32
+            " rejected=%" PRIu32 " dropped=%" PRIu32 "\r\n",
+            age, modes[p[2]], p[29], !!(p[3] & D09_INHIBIT), p[3], p[4], p[5],
+            ul_u32(p + 8), p[26], p[27], p[28], p[25], p[6], p[7], p[24],
+            ul_u16(p + 30), ul_u32(p + 12), ul_u32(p + 16), ul_u32(p + 20));
+    }
+    output(text, size, capacity);
+}
+
 static void diagnostics(void *arg)
 {
     (void)arg;
@@ -181,6 +220,7 @@ static void diagnostics(void *arg)
             (unsigned)uxTaskGetStackHighWaterMark(NULL));
         output(text, size, sizeof(text));
         eps_status(&view.report, text, sizeof(text));
+        radio_status(&view.report, text, sizeof(text));
         size = snprintf(text, sizeof(text),
             "D12 queued=%u ready=%u peak_1s=%u peak_100ms=%u excess=%" PRIu32 "/%" PRIu32 "\r\n",
             report->queued, n.payload_ready, report->routine_peak, report->burst_peak,
@@ -219,7 +259,7 @@ static void service(void *arg)
     int byte;
     while ((byte = ihu_console_read()) >= 0) discard = byte != '\r' && byte != '\n';
     publish(&node);
-    uint32_t last_check = ihu_milliseconds(), last_eps = last_check;
+    uint32_t last_check = ihu_milliseconds(), last_health = last_check;
     char line[24];
     size_t used = 0;
     for (;;) {
@@ -229,8 +269,8 @@ static void service(void *arg)
         uint8_t inventory = node.observation.state;
         uint32_t observed = node.observation.boot;
         ea_poll(&node, now);
-        if (ea_eps_selected() && now - last_eps >= PERIOD_MS) {
-            last_eps = now;
+        if (ea_health_selected() && now - last_health >= PERIOD_MS) {
+            last_health = now;
             publish(&node);
         }
         if (previous != node.state || pending != node.pending || inventory != node.observation.state ||

@@ -1,4 +1,4 @@
-# Engineering A IHU · D04, D08 and D12 ground bring-up
+# Engineering A IHU · D04, D08, D09 and D12 ground bring-up
 
 Use **one `ihu-engineering-a.bin` on both nodes** and a different assignment
 record on each. Physical A (U6) normally starts in SAFE as primary. Physical
@@ -8,8 +8,8 @@ and [D04](../../../docs/interfaces/electrical.md#d04-dual-ihu-command-authority)
 
 This build is for an isolated, attended bench. The primary can discover
 selected peers and schedule read-only CAN A traffic. Use the
-[EPS Rev B bench profile](eps_health.md) and simulated peers for the
-provisional reports. STOP and camera submissions are host tests
+[EPS Rev B bench profile](eps_health.md) and the dedicated
+[Y24 receive-only image](../../transceiver/engineering_a.md). STOP and camera submissions are host tests
 only. EPS switching, payload shutdown, automatic cuts and RF commands stay
 disabled. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
@@ -166,8 +166,8 @@ and RF output inhibited. The board starts with **no peers selected**.
 
 | UART line | Primary behavior |
 | --- | --- |
-| `status` | Show D04 identity, D08 health and D12 counters. The monitor can report locally only. |
-| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. Follow discovery with HELLO. EPS must also answer firmware identification before health polling. |
+| `status` | Show D04 identity, D08 and D09 health, and D12 counters. The monitor can report locally only. |
+| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. Follow discovery with HELLO. Both require firmware identity before health polling. A successful radio session permits local receive only. |
 | `payload ready` | Confirm the simulated payload is powered and ready locally. This does not switch power or send a request. |
 | `probe payload` | Request node 4 inventory only after the readiness confirmation. |
 | `payload unready` | Revoke readiness and discard the payload session. A still-pending hardware send for that node inhibits CAN until reset. |
@@ -217,10 +217,10 @@ with up to 128 body bytes. The four-byte requests carry the expected peer
 boot in big-endian order. Match route, token, sequence, complete envelope,
 type, size, sender boot, primary origin and full request number. A peer
 echoing an old boot cannot update a new session. Request numbers never
-wrap within a boot. HELLO is a correlation check only. On EPS, use the
+wrap within a boot. HELLO is a correlation check only. On EPS and radio, use the
 next 0 ms slot for firmware identity and the following slot for health.
 Read the [provisional D08 field map and quality rules](eps_health.md)
-before interpreting UART results. Radio health remains opaque pending D09.
+before interpreting UART results. See the [D09 radio checks](../../transceiver/engineering_a.md) before probing node 2.
 Neither a sample nor a session permits an operational command.
 
 The CAN owner services independent transactions, with STOP first at each
@@ -260,7 +260,7 @@ jobs unknown. Record UART output and investigate before a supervised reset.
 `high` is the high-water mark of the corresponding shared or control queue.
 `boot` is the matched session, `sample` is the latest report request number
 and `at_ms` is its local validation time. Zero sample means no report.
-A retained sample with `fresh=0` is historical. EPS freshness also expires
+A retained sample with `fresh=0` is historical. EPS and radio freshness also expire
 at 3 s, independently of inventory age. The flag indicates only transport
 status. Check the separate D08 controller, U7 and U6 qualities and ages.
 `ok` counts completed exchanges including HELLO. Rejects, skips, drops,
