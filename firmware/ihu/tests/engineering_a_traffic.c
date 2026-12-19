@@ -28,6 +28,7 @@ static void connect(d12_route r)
 {
     dr_seen(&s.peer[r].inventory, 0, 0x2000 + r);
     s.peer[r].session = true;
+    s.peer[r].fresh = true; /* fixture starts after a successful status exchange */
     if (r == PAYLOAD) d12_payload_ready(&s, &n, true);
 }
 
@@ -408,8 +409,258 @@ static void capacity(void)
     assert(d12_probe(&s, &n, 2, 1185) && tick(1750) == DISCOVERY);
 }
 
+static uint32_t clock_time, reads_left;
+static uint32_t crossing(void)
+{
+    if (reads_left) {
+        reads_left--;
+        return clock_time - 1;
+    }
+    return clock_time;
+}
+
+static void clock_boundary(uint32_t deadline, unsigned before)
+{
+    clock_time = deadline;
+    reads_left = before;
+    s.clock_ms = crossing;
+}
+
+static void live_deadlines(void)
+{
+    /* A frame can arrive after the worker sampled its clock. The last
+     * validation can also cross a deadline while decoding the envelope. */
+    for (unsigned scenario = 0; scenario < 3; ++scenario) {
+        uint32_t start = UINT32_MAX - 99;
+        reset(start);
+        connect(EPS);
+        for (unsigned i = 0; i <= 12; ++i) tick(start + i);
+        ul_packet p = response(EPS, EPS_REPORT, 96);
+        uint8_t wire[UL_WIRE_MAX];
+        size_t len = ul_encode(&p, wire);
+        cf_frame f;
+        for (unsigned i = 0; cf_fragment(wire, len, EPS_RX, (uint16_t)p.request, i, &f); ++i) {
+            uint32_t arrival = start + 191 + i * 2;
+            if (i == 29 && scenario == 1) ++arrival;
+            d12_push(&rx, &f, arrival);
+            if (i < 29) tick(arrival);
+        }
+        if (scenario == 2) clock_boundary(start + 250, 1);
+        assert(d12_drain(&s, &n, &rx, start + 249));
+        assert(s.stats[EPS].complete == (scenario == 0));
+        assert(s.stats[EPS].missed == (scenario != 0));
+        assert(s.peer[EPS].latest.stamp == (scenario == 0 ? start + 249 : 0));
+    }
+
+    for (unsigned reads = 1; reads <= 2; ++reads) {
+        reset(0);
+        assert(d12_probe(&s, &n, 1, 0));
+        clock_boundary(800, reads);
+        assert(tick(799) == ROUTES && !n.pending && !n.nonce);
+    }
+
+    reset(0);
+    connect(PAYLOAD);
+    assert(d12_stop(&s, &n, 0));
+    clock_boundary(11, 1);
+    assert(tick(10) == ROUTES && s.stop.outcome == UNKNOWN);
+    reset(0);
+    connect(PAYLOAD);
+    assert(d12_camera(&s, &n, 0));
+    for (unsigned i = 0; i <= 10; ++i) tick(i);
+    clock_boundary(CAMERA_MS, 10);
+    answer(PAYLOAD, PL_FIRE_RESULT, 16, CAMERA_MS - 1);
+    assert(s.camera.outcome == UNKNOWN && s.stats[PAYLOAD].missed == 1);
+}
+
+static void rediscovery(void)
+{
+    /* The reply may arrive during STOP transmission, before acceptance,
+     * after acceptance, or while draining a fully issued camera job. */
+    for (unsigned scenario = 0; scenario < 6; ++scenario) {
+        reset(0);
+        connect(PAYLOAD);
+        for (unsigned i = 500; i <= 510; ++i) tick(i);
+        answer(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE, 520);
+        assert(d12_probe(&s, &n, 4, 600) && tick(750) == DISCOVERY);
+        cf_frame f;
+        uint32_t boot = s.peer[PAYLOAD].inventory.boot;
+        assert(dr_respond(&last, 4, boot + (scenario == 5), &f));
+        if (scenario == 1) assert(d12_camera(&s, &n, 751));
+        if (scenario >= 2) assert(d12_stop(&s, &n, 751));
+        unsigned at = scenario == 2 ? 754 : 780;
+        for (unsigned i = 751; i < at; ++i) tick(i);
+        if (scenario >= 4) answer(STOP, STOP_ACCEPT, 8, 779);
+        d12_push(&rx, &f, at);
+        tick(at);
+        if (scenario == 5) {
+            assert(!s.peer[PAYLOAD].session && !s.peer[PAYLOAD].fresh);
+            assert(s.stop.outcome == UNKNOWN && s.tx[STOP].phase == FREE);
+            assert(!s.peer[PAYLOAD].latest.request && s.stopping);
+            continue;
+        }
+        assert(s.peer[PAYLOAD].session && s.peer[PAYLOAD].latest.stamp == 520);
+        assert(s.peer[PAYLOAD].inventory.last_seen == at);
+        if (scenario == 1) {
+            answer(PAYLOAD, PL_FIRE_RESULT, 16, 790);
+            assert(s.camera.outcome == REPORTED);
+        } else if (scenario >= 2) {
+            for (unsigned i = at + 1; i < 790; ++i) tick(i);
+            if (scenario < 4) answer(STOP, STOP_ACCEPT, 8, 790);
+            assert(s.stop.outcome == ACCEPTED);
+            answer(STOP, STOP_SAVED, 8, 810);
+            assert(s.stop.outcome == REPORTED);
+        }
+    }
+}
+
+static void session_loss(void)
+{
+    reset(0);
+    connect(PAYLOAD);
+    for (unsigned i = 500; i <= 510; ++i) tick(i);
+    ul_packet stale = response(PAYLOAD, UL_ERROR, 1);
+    stale.payload[0] = UL_ERR_REQUEST;
+    ++stale.sender;
+    feed(PAYLOAD, &stale, 520, 0);
+    answer(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE, 530);
+    assert(s.peer[PAYLOAD].fresh); /* stray reply followed by the expected boot */
+    for (unsigned i = 1500; i <= 1510; ++i) tick(i);
+    stale.request = s.tx[PAYLOAD].request;
+    feed(PAYLOAD, &stale, 1540, 0);
+    feed(PAYLOAD, &stale, 1550, 0);
+    assert(s.peer[PAYLOAD].session && s.tx[PAYLOAD].boot_conflict);
+    tick(1750);
+    assert(!s.peer[PAYLOAD].fresh && !s.peer[PAYLOAD].session);
+    assert(s.peer[PAYLOAD].latest.stamp == 530 && s.peer[PAYLOAD].inventory.boot != stale.sender);
+    assert(!d12_camera(&s, &n, 1750) && !d12_stop(&s, &n, 1750));
+    assert(tick(2500) == ROUTES);
+    assert(d12_probe(&s, &n, 4, 2600) && tick(2750) == DISCOVERY);
+    cf_frame f;
+    assert(dr_respond(&last, 4, stale.sender, &f));
+    d12_push(&rx, &f, 2751);
+    tick(2751);
+    assert(!s.peer[PAYLOAD].session && !s.peer[PAYLOAD].latest.request);
+    for (unsigned i = 3500; i <= 3510; ++i) tick(i);
+    assert(s.tx[PAYLOAD].type == UL_HELLO);
+    answer(PAYLOAD, UL_HELLO_ACK, 0, 3520);
+    assert(s.peer[PAYLOAD].session && !d12_camera(&s, &n, 3521));
+    for (unsigned i = 4500; i <= 4510; ++i) tick(i);
+    ul_packet retired = response(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE);
+    ul_p32(retired.payload + 4, --retired.sender);
+    feed(PAYLOAD, &retired, 4515, 0);
+    assert(s.tx[PAYLOAD].boot_conflict);
+    feed(PAYLOAD, &stale, 4516, 0);
+    assert(!s.peer[PAYLOAD].fresh);
+    answer(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE, 4520);
+    assert(d12_camera(&s, &n, 4521) && s.camera.boot == stale.sender);
+
+    reset(0);
+    connect(PAYLOAD);
+    connect(RADIO);
+    for (unsigned i = 0; i <= 3750; ++i) {
+        tick(i);
+        if (i % 1000 == 300) answer(RADIO, RADIO_REPORT, 32, i);
+        if (i == 750) assert(!d12_camera(&s, &n, i));
+    }
+    assert(s.stats[PAYLOAD].timeout == 3 && !s.peer[PAYLOAD].session);
+    assert(s.peer[PAYLOAD].inventory.state == DR_ONLINE && s.peer[PAYLOAD].needs_probe);
+    assert(s.peer[RADIO].fresh && s.stats[RADIO].complete == 4);
+    assert(d12_probe(&s, &n, 4, 3750) && tick(3750) == DISCOVERY);
+    assert(dr_respond(&last, 4, s.peer[PAYLOAD].inventory.boot, &f));
+    d12_push(&rx, &f, 3751);
+    tick(3751);
+    assert(!s.peer[PAYLOAD].needs_probe && !s.peer[PAYLOAD].session);
+    for (unsigned i = 3752; i <= 4510; ++i) tick(i);
+    assert(s.tx[PAYLOAD].type == UL_HELLO);
+    answer(PAYLOAD, UL_HELLO_ACK, 0, 4520);
+    assert(s.peer[PAYLOAD].session && !s.peer[PAYLOAD].fresh);
+
+    reset(0);
+    connect(EPS);
+    for (unsigned i = 0; i <= 12; ++i) tick(i);
+    answer(EPS, EPS_REPORT, 96, 60);
+    tick(3059);
+    assert(s.peer[EPS].fresh);
+    tick(3060);
+    assert(!s.peer[EPS].fresh && s.peer[EPS].latest.stamp == 60);
+}
+
+static void mailbox_isolation(void)
+{
+    reset(0);
+    connect(EPS);
+    connect(RADIO);
+    connect(PAYLOAD);
+    for (unsigned i = 0; i < 990; ++i) {
+        tick(i);
+        if (i == 80) answer(EPS, EPS_REPORT, 96, i);
+        if (i == 300) answer(RADIO, RADIO_REPORT, 32, i);
+        if (i == 550) answer(PAYLOAD, PL_STATUS_ACK, 28, i);
+    }
+    delay = true;
+    assert(d12_camera(&s, &n, 990) && tick(990) == PAYLOAD);
+    assert(tick(1000) == EPS); /* an independent entry despite the camera */
+    assert(d12_stop(&s, &n, 1001) && tick(1001) == STOP);
+    d12_confirm(&s, &n, EPS, 1002, true);
+    d12_confirm(&s, &n, STOP, 1002, true);
+    delay = false;
+    for (unsigned i = 1003; i <= 3500; ++i) {
+        tick(i);
+        if (i == 1030) answer(STOP, STOP_ACCEPT, 8, i);
+        if (i == 1040) assert(s.camera.outcome == UNKNOWN && s.tx[PAYLOAD].phase == FREE);
+        if (i % 1000 == 80) answer(EPS, EPS_REPORT, 96, i);
+        if (i % 1000 == 300) answer(RADIO, RADIO_REPORT, 32, i);
+    }
+    assert(s.stats[PAYLOAD].missed == 1 && s.stats[PAYLOAD].sent == 6);
+    assert(s.stats[EPS].complete == 4 && !s.stats[EPS].missed);
+    assert(s.stats[RADIO].complete == 4 && !s.stats[RADIO].missed);
+    assert(s.stop.outcome == ACCEPTED);
+}
+
+static void event_time_load(void)
+{
+    cf_frame f = {.id = 0x740}, control = {.id = STOP_RX};
+    uint32_t start = UINT32_MAX - 50;
+    reset(start);
+    for (unsigned i = 0; i < 74; ++i) {
+        d12_push(&rx, &f, start + i);
+        tick(start + i);
+    }
+    d12_push(&rx, &f, start + 99);
+    d12_push(&rx, &control, start + 100);
+    tick(start + 100); /* STOP dispatched first but charged after older RX */
+    assert(s.burst.peak == 75 && s.burst.excess == 2);
+    assert(n.last_id == f.id && s.stats[STOP].received == 1);
+
+    reset(0);
+    for (unsigned i = 0; i < 186; ++i) {
+        unsigned at = i == 185 ? 999 : i * 5;
+        d12_push(&rx, &f, at);
+        tick(i == 185 ? 1000 : at);
+    }
+    assert(s.routine.peak == 186 && s.routine.excess == 1 && s.routine.count == 185);
+
+    reset(0);
+    connect(EPS);
+    delay = true;
+    assert(tick(0) == EPS);
+    cf_frame stray = {.id = EPS_RX};
+    d12_push(&rx, &stray, FRAME_MS);
+    assert(d12_drain(&s, &n, &rx, FRAME_MS) && s.tx[EPS].pending_tx);
+    d12_confirm(&s, &n, EPS, 250, true);
+    assert(s.stats[EPS].sent == 1 && s.stats[EPS].missed == 1);
+    assert(s.routine.count == 2 && s.burst.count == 1 && s.tx[EPS].phase == FREE);
+}
+
 int main(void)
 {
+    live_deadlines();
+    rediscovery();
+    session_loss();
+    mailbox_isolation();
+    event_time_load();
+    puts("PASS D12 clock boundaries, rediscovery, session recovery, stalled TX and rolling load");
     discovery();
     schedule();
     correlation();

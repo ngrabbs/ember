@@ -6,6 +6,7 @@ static FDCAN_HandleTypeDef can;
 static d12 traffic;
 static d12_rx rx;
 static uint32_t mailbox[ROUTES];
+static uint32_t cancelling;
 static bool driver_fault;
 extern const uint8_t _assignment[];
 extern const volatile uint64_t _journal[];
@@ -87,6 +88,7 @@ void ea_board_start(ea_node *n)
     *n = (ea_node){0};
     rx = (d12_rx){0};
     memset(mailbox, 0, sizeof(mailbox));
+    cancelling = 0;
     driver_fault = false;
     if ((ea_nmi_latch & ~3u) == EA_NMI_MAGIC) {
         silence(n, EA_NMI);
@@ -151,6 +153,7 @@ void ea_board_start(ea_node *n)
         return;
     }
     d12_init(&traffic, n, ihu_milliseconds());
+    traffic.clock_ms = ihu_milliseconds;
     FDCAN1->IE = FDCAN_IE_RF0NE | FDCAN_IE_RF1NE;
     FDCAN1->ILE = FDCAN_ILE_EINT0;
     NVIC_SetPriority(TIM16_FDCAN_IT0_IRQn, 1);
@@ -252,7 +255,13 @@ static bool submit(const ea_node *n, d12_route r, const cf_frame *f)
     if (!ea_primary(n) || !read_only(n, r, f) || !mode_ok(n) || flash_fault() ||
         (FDCAN1->CCCR & FDCAN_CCCR_INIT) || (FDCAN1->PSR & FDCAN_PSR_BO) ||
         (FDCAN1->IR & (FDCAN_IR_RF0L | FDCAN_IR_RF1L)) || rx.fault) return false;
-    if ((FDCAN1->TXFQS & FDCAN_TXFQS_TFQF) || (r == DISCOVERY && !idle())) return false;
+    /* Do not reuse an entry whose completion arrived after the TXBRP
+     * snapshot. Collect its TXBTO/TXBCF evidence first. */
+    uint32_t tracked = 0;
+    for (unsigned i = STOP; i <= DISCOVERY; ++i) tracked |= mailbox[i];
+    if (cancelling || tracked != FDCAN1->TXBRP || (FDCAN1->TXFQS & FDCAN_TXFQS_TFQF) ||
+        (r == DISCOVERY && !idle()) || !d12_admissible(&traffic, n, r, ihu_milliseconds()))
+        return false;
     if (HAL_FDCAN_AddMessageToTxFifoQ(&can, &header, f->data) != HAL_OK) {
         driver_fault = true;
         return false;
@@ -264,6 +273,9 @@ static bool submit(const ea_node *n, d12_route r, const cf_frame *f)
 void ea_poll(ea_node *n, uint32_t now)
 {
     if (!healthy(n)) return;
+    d12_capture(&traffic, &rx);
+    uint32_t observed = ihu_milliseconds();
+    if ((int32_t)(observed - now) > 0) now = observed;
     uint32_t pending = FDCAN1->TXBRP;
     uint32_t errors = FDCAN1->IR & (FDCAN_IR_PEA | FDCAN_IR_PED);
     if (errors) {
@@ -271,7 +283,7 @@ void ea_poll(ea_node *n, uint32_t now)
         if (errors & FDCAN_IR_PEA) d12_bus_error(&traffic, now);
         if (errors & FDCAN_IR_PED) d12_bus_error(&traffic, now);
     }
-    for (unsigned r = STOP; r < ROUTES; ++r) {
+    for (unsigned r = STOP; r <= DISCOVERY; ++r) {
         if (!mailbox[r]) continue;
         if (pending & mailbox[r]) {
             if (r == DISCOVERY && (int32_t)(now - traffic.probe_end) >= 0) {
@@ -279,18 +291,44 @@ void ea_poll(ea_node *n, uint32_t now)
                 silence(n, EA_BUS);
                 return;
             }
+            if (r != DISCOVERY) {
+                const d12_transaction *t = &traffic.tx[r];
+                uint32_t age = now - t->submitted;
+                /* The STM32 allowlist contains only short exchanges.
+                 * Quarantine a slow entry until hardware resolves it. */
+                if (age >= FRAME_MS + CANCEL_MS || now - t->release >= SHORT_MS) {
+                    traffic.stats[r].missed++;
+                    traffic.stats[r].timeout++;
+                    silence(n, EA_BUS);
+                    return;
+                }
+                if (age >= FRAME_MS && !(cancelling & mailbox[r])) {
+                    if (HAL_FDCAN_AbortTxRequest(&can, mailbox[r]) != HAL_OK) {
+                        silence(n, EA_CAN);
+                        return;
+                    }
+                    cancelling |= mailbox[r];
+                }
+            }
             pending &= ~mailbox[r];
             continue;
         }
         /* DAR is set. A cleared pending bit alone can also mean lost
          * arbitration or an unacknowledged frame. Never replay it. */
-        d12_confirm(&traffic, n, (d12_route)r, now, (FDCAN1->TXBTO & mailbox[r]) != 0);
+        bool sent = (FDCAN1->TXBTO & mailbox[r]) != 0;
+        if ((cancelling & mailbox[r]) && !sent && !(FDCAN1->TXBCF & mailbox[r])) {
+            silence(n, EA_BUS);
+            return;
+        }
+        cancelling &= ~mailbox[r];
+        d12_confirm(&traffic, n, (d12_route)r, now, sent);
         mailbox[r] = 0;
     }
     if (pending || !d12_drain(&traffic, n, &rx, now)) {
         silence(n, EA_BUS);
         return;
     }
+    if (cancelling) return; /* at most CANCEL_MS, RX continues */
     d12_tick(&traffic, n, now, submit);
     if (driver_fault) silence(n, EA_CAN);
     /* Never leave an expired fragment pending in hardware. */
@@ -310,6 +348,7 @@ void ea_snapshot(ea_report *report)
         report->boots[r] = p->session ? p->inventory.boot : 0;
         report->samples[r] = p->latest.request;
         report->stamps[r] = p->latest.stamp;
+        report->fresh[r] = p->fresh;
     }
     report->routine_peak = traffic.routine.peak;
     report->burst_peak = traffic.burst.peak;

@@ -7,6 +7,7 @@ typedef struct {
     unsigned routine_peak, burst_peak;
     uint32_t routine_excess, burst_excess;
     uint8_t queued;
+    bool fresh[ROUTES];
 } ea_report;
 
 void ea_snapshot(ea_report *report);

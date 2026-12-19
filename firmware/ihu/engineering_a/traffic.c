@@ -28,9 +28,17 @@ static bool due(uint32_t now, uint32_t release)
     return (int32_t)(now - release) >= 0;
 }
 
+/* The CAN worker can be interrupted between sampling TIM2 and handling
+ * a frame. Never assign a validation time earlier than its RX timestamp. */
+static uint32_t current(const d12 *s, uint32_t floor)
+{
+    uint32_t live = s->clock_ms ? s->clock_ms() : floor;
+    return due(live, floor) ? live : floor;
+}
+
 static void age(d12_window *w, uint32_t now, unsigned ms, unsigned capacity)
 {
-    while (w->count && now - w->times[w->head] >= ms) {
+    while (w->count && due(now, w->times[w->head] + ms)) {
         w->head = (w->head + 1) % capacity;
         w->count--;
     }
@@ -83,14 +91,36 @@ static void finish(d12 *s, d12_route r)
     *t = (d12_transaction){0};
 }
 
-static void invalidate(d12 *s, d12_route r)
+static void suspend_peer(d12 *s, d12_route r)
 {
     if (r == PAYLOAD) finish(s, STOP);
     finish(s, r);
     d12_peer *p = &s->peer[r];
     p->session = false;
-    if (p->inventory.seen) p->inventory.state = DR_STALE;
-    p->latest = (d12_sample){0};
+    p->fresh = false;
+    p->needs_probe = true;
+}
+
+/* A sample is historical evidence. It must never grant permission after
+ * loss, nor make the next session fresh before its first valid report. */
+static void invalidate(d12 *s, d12_route r)
+{
+    suspend_peer(s, r);
+    s->peer[r].latest = (d12_sample){0};
+}
+
+static void fail_transaction(d12 *s, d12_route r)
+{
+    const d12_transaction *t = &s->tx[r];
+    if (r != STOP && t->type == polls[r]) {
+        d12_peer *p = &s->peer[r];
+        p->fresh = false;
+        if (t->boot_conflict || ++p->failures >= POLL_FAILURES) {
+            suspend_peer(s, r);
+            return;
+        }
+    }
+    finish(s, r);
 }
 
 void d12_fault(d12 *s)
@@ -165,7 +195,8 @@ static bool begin(d12 *s, d12_route r, uint8_t type, uint32_t release)
 
 static bool job(d12 *s, const ea_node *n, d12_route r, d12_event *event, uint32_t now)
 {
-    if (!primary(s, n) || !n->payload_ready || s->stopping || event->outcome != EMPTY ||
+    if (!primary(s, n) || !n->payload_ready || !s->peer[PAYLOAD].fresh ||
+        s->stopping || event->outcome != EMPTY ||
         (r != STOP && loaded(s)) ||
         !begin(s, r, r == STOP ? STOP_REQUEST : PL_FIRE_CHECK, now)) {
         s->stats[r].busy++;
@@ -203,6 +234,7 @@ static bool expired(d12_route r, const d12_transaction *t, uint32_t now)
 {
     if (t->phase == FREE || t->phase == WAIT_SAVED) return false;
     uint32_t elapsed = now - t->release;
+    if (t->pending_tx && now - t->submitted >= FRAME_MS) return true;
     if (r == STOP && !t->index && elapsed > STOP_FIRST_MS) return true;
     return elapsed >= (t->type == PL_FIRE_CHECK ? CAMERA_MS : SHORT_MS);
 }
@@ -211,18 +243,20 @@ static void timeout(d12 *s, d12_route r)
 {
     s->stats[r].missed++;
     s->stats[r].timeout++;
-    finish(s, r);
+    fail_transaction(s, r);
 }
 
 static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
 {
     d12_peer *p = &s->peer[r];
     dr_age(&p->inventory, now);
+    if (r == EPS && p->fresh && now - p->latest.stamp >= EPS_STALE_MS)
+        p->fresh = false;
     if (!due(now, p->next_poll)) return;
     uint32_t release = p->next_poll;
     uint32_t slots = 1 + (now - release) / PERIOD_MS;
     p->next_poll += slots * PERIOD_MS;
-    if (p->inventory.state != DR_ONLINE && !p->session) return;
+    if (p->needs_probe || (p->inventory.state != DR_ONLINE && !p->session)) return;
     if (r == PAYLOAD && (!n->payload_ready || s->stopping)) return;
     s->stats[r].skipped += slots - 1;
     release += (slots - 1) * PERIOD_MS;
@@ -231,9 +265,25 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
         s->stats[r].skipped++;
 }
 
+bool d12_admissible(const d12 *s, const ea_node *n, d12_route r, uint32_t now)
+{
+    if (!primary(s, n)) return false;
+    if (r == DISCOVERY)
+        return now - s->slot < PROBE_WINDOW_MS && !s->stopping &&
+               (s->probe != DR_PAYLOAD_NODE || n->payload_ready);
+    if (r >= DISCOVERY) return false;
+    const d12_transaction *t = &s->tx[r];
+    const d12_peer *p = &s->peer[r == STOP ? PAYLOAD : r];
+    if ((r == PAYLOAD || r == STOP) && !n->payload_ready) return false;
+    if (r == PAYLOAD && s->stopping) return false;
+    return t->phase == SENDING && !t->pending_tx && !expired(r, t, now) &&
+           t->boot == p->inventory.boot && (p->session || t->type == UL_HELLO);
+}
+
 static void discover(d12 *s, ea_node *n, uint32_t now, d12_send send)
 {
-    if (!due(now, s->slot)) return;
+    now = current(s, now);
+    if (!d12_admissible(s, n, DISCOVERY, now)) return;
     if ((s->confirmed && now - s->last_discovery < 2000) ||
         !s->probe || loaded(s) || s->stopping || s->discovery_tx ||
         (s->probe == DR_PAYLOAD_NODE && !n->payload_ready) ||
@@ -243,6 +293,7 @@ static void discover(d12 *s, ea_node *n, uint32_t now, d12_send send)
     ea_node candidate = *n;
     cf_frame f;
     if (!ea_probe(&candidate, s->probe, now, &f) || !ea_allowed(&candidate, &f) ||
+        !d12_admissible(s, &candidate, DISCOVERY, current(s, now)) ||
         !send(&candidate, DISCOVERY, &f)) return;
     *n = candidate;
     s->probe = 0;
@@ -253,6 +304,7 @@ static void discover(d12 *s, ea_node *n, uint32_t now, d12_send send)
 
 void d12_tick(d12 *s, ea_node *n, uint32_t now, d12_send send)
 {
+    now = current(s, now);
     if (n->pending && now - n->last_probe >= DR_TIMEOUT_MS) s->stats[DISCOVERY].timeout++;
     ea_expire(n, now);
     if (!primary(s, n)) {
@@ -262,7 +314,6 @@ void d12_tick(d12 *s, ea_node *n, uint32_t now, d12_send send)
     advance_slot(s, now);
     age(&s->routine, now, 1000, 186);
     age(&s->burst, now, 100, 75);
-    bool occupied = s->discovery_tx;
     for (unsigned r = STOP; r < DISCOVERY; ++r) {
         d12_transaction *t = &s->tx[r];
         if (expired(r, t, now)) {
@@ -275,19 +326,27 @@ void d12_tick(d12 *s, ea_node *n, uint32_t now, d12_send send)
             s->stats[r].timeout++;
         }
         if (r != STOP) {
-            occupied |= t->pending_tx;
             poll_peer(s, n, (d12_route)r, now);
         }
     }
-    /* One outstanding routine hardware entry. STOP has private capacity
-     * and can preempt at every frame boundary, including arbitration delays. */
+    /* Three identifier-priority hardware entries. STOP and EPS each
+     * have one, radio and routine payload share the third. Discovery
+     * requires a completely idle controller. */
+    bool shared_busy = s->tx[RADIO].pending_tx || s->tx[PAYLOAD].pending_tx;
     for (unsigned r = STOP; r < DISCOVERY; ++r) {
         d12_transaction *t = &s->tx[r];
-        if (r != STOP && occupied) return;
+        if (r != STOP && s->discovery_tx) return;
+        if (r >= RADIO && shared_busy) return;
         if (t->phase != SENDING || t->pending_tx || !due(now, t->next_tx)) continue;
         cf_frame f = {0};
-        if (cf_fragment(t->wire, t->length, request_id[r], (uint16_t)t->request, t->index, &f) &&
-            send(n, (d12_route)r, &f)) t->pending_tx = true;
+        if (!cf_fragment(t->wire, t->length, request_id[r], (uint16_t)t->request, t->index, &f))
+            return;
+        uint32_t at = current(s, now);
+        if (expired(r, t, at)) timeout(s, r);
+        else if (d12_admissible(s, n, (d12_route)r, at) && send(n, (d12_route)r, &f)) {
+            t->submitted = at;
+            t->pending_tx = true;
+        }
         return;
     }
     discover(s, n, now, send);
@@ -297,36 +356,37 @@ void d12_confirm(d12 *s, ea_node *n, d12_route r, uint32_t now, bool success)
 {
     if (!primary(s, n) || r > DISCOVERY) return;
     d12_stats *stats = &s->stats[r];
-    if (r == DISCOVERY) {
-        if (!s->discovery_tx) return;
+    d12_transaction *t = r == DISCOVERY ? NULL : &s->tx[r];
+    if (t ? !t->pending_tx : !s->discovery_tx) return;
+    now = current(s, now);
+    /* Count observed bus use even when the transaction can no longer
+     * succeed. A lost arbitration or cancelled request is not a sent frame. */
+    if (success) {
+        stats->sent++;
+        account(s, r, now);
+    } else stats->errors++;
+    if (!t) {
         s->discovery_tx = false;
-        if (!success) {
-            stats->errors++;
-            n->pending = 0;
-            return;
+        if (success) {
+            s->last_discovery = now;
+            s->confirmed = true;
         }
-        s->last_discovery = now;
-        s->confirmed = true;
-    } else {
-        d12_transaction *t = &s->tx[r];
-        if (!t->pending_tx) return;
-        t->pending_tx = false;
-        if (!success) {
-            stats->errors++;
-            finish(s, r);
-            return;
-        }
-        if (expired(r, t, now)) {
-            timeout(s, r);
-            return;
-        }
-        if (r == STOP && !t->index) s->stop.first_tx = now;
-        t->next_tx = now + PACING_MS;
-        if (++t->index * CF_CHUNK >= t->length) t->phase = WAIT_REPLY;
-        else if (r == PAYLOAD && s->stopping) finish(s, r);
+        if (!success) n->pending = 0;
+        return;
     }
-    stats->sent++;
-    account(s, r, now);
+    if (expired(r, t, now)) {
+        timeout(s, r);
+        return;
+    }
+    if (!success) {
+        fail_transaction(s, r);
+        return;
+    }
+    t->pending_tx = false;
+    if (r == STOP && !t->index) s->stop.first_tx = now;
+    t->next_tx = now + PACING_MS;
+    if (++t->index * CF_CHUNK >= t->length) t->phase = WAIT_REPLY;
+    else if (r == PAYLOAD && s->stopping) finish(s, r);
 }
 
 static bool expected(const d12_transaction *t, const ul_packet *p)
@@ -336,7 +396,7 @@ static bool expected(const d12_transaction *t, const ul_packet *p)
     case UL_HELLO: return p->type == UL_HELLO_ACK && !p->size;
     case EPS_HEALTH: return p->type == EPS_REPORT && p->size == 96;
     case RADIO_HEALTH: return p->type == RADIO_REPORT && p->size == 32;
-    case PL_STATUS: return p->type == PL_STATUS_ACK && pl_report_valid(p->payload, p->size, t->boot);
+    case PL_STATUS: return p->type == PL_STATUS_ACK && pl_report_valid(p->payload, p->size, p->sender);
     case PL_FIRE_CHECK: return p->type == PL_FIRE_RESULT && pl_fire_valid(p->payload, p->size, t->boot);
     case STOP_REQUEST:
         return p->type == (t->phase == WAIT_REPLY ? STOP_ACCEPT : STOP_SAVED) && p->size == 8;
@@ -353,11 +413,13 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
         s->stats[r].rejected++;
         if (event) event->outcome = REJECTED;
         else {
-            finish(s, r);
+            fail_transaction(s, r);
             return;
         }
     } else if (p->type == UL_HELLO_ACK) {
         s->peer[r].session = true;
+        s->peer[r].failures = 0;
+        s->peer[r].fresh = false;
     } else if (p->type == STOP_ACCEPT) {
         s->stop.outcome = ACCEPTED;
         s->stop.accepted = now;
@@ -372,16 +434,26 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
         *out = (d12_sample){.boot = p->sender, .request = p->request, .stamp = now,
                             .type = p->type, .size = (uint8_t)p->size};
         memcpy(out->data, p->payload, p->size);
+        if (!event) {
+            s->peer[r].fresh = true;
+            s->peer[r].failures = 0;
+        }
     }
     if (p->type != UL_ERROR) s->stats[r].complete++;
     finish(s, r);
 }
 
-static void fragment(d12 *s, d12_route r, const d12_received *item, uint32_t now)
+static void fragment(d12 *s, const ea_node *n, d12_route r, const d12_received *item, uint32_t now)
 {
     const cf_frame *f = &item->frame;
     d12_transaction *t = &s->tx[r];
     d12_stats *stats = &s->stats[r];
+    /* A late RX cannot retire a hardware entry awaiting cancellation.
+     * Only the TX owner can decide whether that frame actually went out. */
+    if (t->phase == SENDING) {
+        stats->invalid++;
+        return;
+    }
     if (expired(r, t, now)) timeout(s, r);
     if (t->phase == FREE) {
         /* Count a repeated start once, never once per fragment. */
@@ -395,7 +467,7 @@ static void fragment(d12 *s, d12_route r, const d12_received *item, uint32_t now
         }
         return;
     }
-    if (t->phase == SENDING || !due(item->arrival, t->release) || f->size < 5 ||
+    if (!due(item->arrival, t->release) || f->size < 5 ||
         ul_u16(f->data + 1) != (uint16_t)t->request) {
         stats->invalid++;
         return;
@@ -422,22 +494,31 @@ static void fragment(d12 *s, d12_route r, const d12_received *item, uint32_t now
             return;
         }
     }
-    if (p.version != UL_VERSION || p.size > BODY_LIMIT || p.origin != s->origin ||
-        p.sender != t->boot || p.request != t->request || !expected(t, &p)) {
+    bool matched = p.version == UL_VERSION && p.size <= BODY_LIMIT &&
+                   p.origin == s->origin && p.request == t->request;
+    bool valid = matched && p.sender && expected(t, &p);
+    if (!valid || p.sender != t->boot) {
+        /* A stray packet cannot replace a boot or terminate the current
+         * request. A matching good response can still win until expiry. */
+        if (valid && p.sender != t->boot && r != STOP && t->type == polls[r])
+            t->boot_conflict = true;
         if (t->phase == WAIT_SAVED && p.type == STOP_ACCEPT &&
             p.origin == s->origin && p.sender == t->boot && p.request == t->request)
             stats->duplicates++;
         else stats->invalid++;
         return;
     }
-    deliver(s, r, &p, now);
+    uint32_t validated = current(s, now);
+    if (expired(r, t, validated)) timeout(s, r);
+    else if (primary(s, n) && ((r != STOP && r != PAYLOAD) || n->payload_ready))
+        deliver(s, r, &p, validated);
 }
 
 static void receive(d12 *s, ea_node *n, const d12_received *item, uint32_t now)
 {
     const cf_frame *f = &item->frame;
     d12_route r = incoming(f->id);
-    account(s, r, now);
+    now = current(s, due(item->arrival, now) ? item->arrival : now);
     s->stats[r].received++;
     uint8_t pending = n->pending;
     if (pending && dr_matches(f, pending, n->nonce) &&
@@ -450,7 +531,7 @@ static void receive(d12 *s, ea_node *n, const d12_received *item, uint32_t now)
     if (pending && !n->pending && !n->observation.seen) s->stats[DISCOVERY].timeout++;
     if (r == OTHER) return;
     if (r != DISCOVERY) {
-        fragment(s, r, item, now);
+        fragment(s, n, r, item, now);
         return;
     }
     if (!pending || n->pending || !n->observation.seen) return;
@@ -459,8 +540,12 @@ static void receive(d12 *s, ea_node *n, const d12_received *item, uint32_t now)
         s->stats[r].invalid++;
         return;
     }
-    invalidate(s, peer);
+    /* An in-flight probe may complete after a higher-priority job starts.
+     * Only a boot change invalidates that work. Inventory alone never
+     * restores a suspended session or refreshes a report. */
+    if (s->peer[peer].inventory.boot != n->observation.boot) invalidate(s, peer);
     s->peer[peer].inventory = n->observation;
+    s->peer[peer].needs_probe = false;
     s->stats[r].complete++;
 }
 
@@ -487,12 +572,34 @@ void d12_push(d12_rx *rx, const cf_frame *f, uint32_t arrival)
     q->head = (uint8_t)((head + 1) % (2 * capacity));
 }
 
+/* Merge the two FIFO timelines for accounting only. Take one bounded
+ * snapshot before charging poll-time TX completions and errors. Dispatch
+ * still drains every captured STOP frame before routine work. */
+void d12_capture(d12 *s, d12_rx *rx)
+{
+    d12_ring *control = &rx->control, *routine = &rx->routine;
+    control->limit = control->head;
+    routine->limit = routine->head;
+    atomic_signal_fence(memory_order_acquire);
+    unsigned c = control->tail, r = routine->tail;
+    while (c != control->limit || r != routine->limit) {
+        const d12_received *a = &rx->stop[c % CONTROL_FRAMES];
+        const d12_received *b = &rx->other[r % ROUTINE_FRAMES];
+        if (r == routine->limit || (c != control->limit && due(b->arrival, a->arrival))) {
+            account(s, STOP, a->arrival);
+            c = (c + 1) % (2 * CONTROL_FRAMES);
+        } else {
+            account(s, OTHER, b->arrival);
+            r = (r + 1) % (2 * ROUTINE_FRAMES);
+        }
+    }
+    rx->captured = true;
+}
+
 static void drain(d12 *s, ea_node *n, d12_ring *q, const d12_received *items,
                   unsigned capacity, uint32_t now)
 {
-    uint8_t stop = q->head;
-    atomic_signal_fence(memory_order_acquire);
-    while (q->tail != stop) {
+    while (q->tail != q->limit) {
         uint8_t tail = q->tail;
         d12_received item = items[tail % capacity];
         atomic_signal_fence(memory_order_release);
@@ -512,6 +619,8 @@ bool d12_drain(d12 *s, ea_node *n, d12_rx *rx, uint32_t now)
         d12_fault(s);
         return false;
     }
+    if (!rx->captured) d12_capture(s, rx);
+    rx->captured = false;
     drain(s, n, &rx->control, rx->stop, CONTROL_FRAMES, now);
     drain(s, n, &rx->routine, rx->other, ROUTINE_FRAMES, now);
     return !rx->fault;

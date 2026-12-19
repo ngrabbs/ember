@@ -84,11 +84,11 @@ static void diagnostics(void *arg)
         for (unsigned r = STOP; r < ROUTES; ++r) {
             const d12_stats *st = &report->stats[r];
             size = snprintf(text, sizeof(text),
-                "D12 %s boot=%" PRIu32 " sample=%" PRIu32 " at_ms=%" PRIu32
+                "D12 %s boot=%" PRIu32 " sample=%" PRIu32 " at_ms=%" PRIu32 " fresh=%u"
                 " tx=%" PRIu32 " rx=%" PRIu32 " high=%u drops=%" PRIu32 " bad=%" PRIu32
                 " dup=%" PRIu32 " busy=%" PRIu32 " skip=%" PRIu32 " timeout=%" PRIu32
                 " missed=%" PRIu32 " errors=%" PRIu32 " reject=%" PRIu32 " ok=%" PRIu32 "\r\n",
-                routes[r], report->boots[r], report->samples[r], report->stamps[r],
+                routes[r], report->boots[r], report->samples[r], report->stamps[r], report->fresh[r],
                 st->sent, st->received, st->high_water, st->dropped, st->invalid, st->duplicates,
                 st->busy, st->skipped, st->timeout, st->missed, st->errors, st->rejected, st->complete);
             output(text, size, sizeof(text));

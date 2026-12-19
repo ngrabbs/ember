@@ -11,6 +11,7 @@ enum {
     BODY_LIMIT = 128, WIRE_LIMIT = BODY_LIMIT + UL_HEADER + 4,
     SHORT_MS = 250, CAMERA_MS = 12000, STOP_FIRST_MS = 10,
     PERIOD_MS = 1000, PACING_MS = 2, PROBE_WINDOW_MS = 50,
+    FRAME_MS = 50, CANCEL_MS = 2, POLL_FAILURES = 3, EPS_STALE_MS = 3000,
     CONTROL_FRAMES = 16, ROUTINE_FRAMES = 48
 };
 
@@ -30,9 +31,9 @@ typedef struct {
     cf_reader reader;
     uint8_t wire[WIRE_LIMIT];
     uint8_t length, index, type;
-    uint32_t release, request, boot, next_tx;
+    uint32_t release, request, boot, next_tx, submitted;
     d12_phase phase;
-    bool pending_tx;
+    bool pending_tx, boot_conflict;
 } d12_transaction;
 
 typedef enum { EMPTY, RUNNING, ACCEPTED, REPORTED, REJECTED, UNKNOWN } d12_outcome;
@@ -44,7 +45,8 @@ typedef struct {
 
 typedef struct {
     dr_status inventory;
-    bool session;
+    bool session, fresh, needs_probe;
+    uint8_t failures;
     uint32_t next_poll;
     d12_sample latest;
 } d12_peer;
@@ -63,15 +65,18 @@ typedef struct {
 /* Single producer (CAN interrupt), single consumer (CAN owner). */
 typedef struct {
     volatile uint8_t head, tail, high_water;
+    uint8_t limit; /* consumer snapshot, independent of the live ISR head */
     volatile uint32_t lost[ROUTES];
 } d12_ring;
 typedef struct {
     d12_ring control, routine;
     d12_received stop[CONTROL_FRAMES], other[ROUTINE_FRAMES];
+    bool captured;
     volatile bool fault;
 } d12_rx;
 
 typedef struct {
+    uint32_t (*clock_ms)(void); /* live time, or explicit timestamps in deterministic tests */
     d12_transaction tx[DISCOVERY];
     d12_peer peer[DISCOVERY]; /* STOP shares the payload session */
     d12_stats stats[ROUTES];
@@ -92,6 +97,8 @@ void d12_payload_ready(d12 *s, ea_node *n, bool ready);
 bool d12_probe(d12 *s, const ea_node *n, uint8_t node, uint32_t now);
 void d12_tick(d12 *s, ea_node *n, uint32_t now, d12_send send);
 void d12_confirm(d12 *s, ea_node *n, d12_route route, uint32_t now, bool success);
+bool d12_admissible(const d12 *s, const ea_node *n, d12_route route, uint32_t now);
+void d12_capture(d12 *s, d12_rx *rx);
 void d12_push(d12_rx *rx, const cf_frame *frame, uint32_t arrival);
 bool d12_drain(d12 *s, ea_node *n, d12_rx *rx, uint32_t now);
 

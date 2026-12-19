@@ -166,7 +166,7 @@ and RF output inhibited. The board starts with **no peers selected**.
 | UART line | Primary behavior |
 | --- | --- |
 | `status` | Show D04 identity and D12 counters. The monitor can report locally only. |
-| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. A matching response schedules HELLO, followed by read-only polling after a valid HELLO reply. |
+| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. A new session requires matching discovery and HELLO before read-only polling. |
 | `payload ready` | Confirm the simulated payload is powered and ready locally. This does not switch power or send a request. |
 | `probe payload` | Request node 4 inventory only after the readiness confirmation. |
 | `payload unready` | Revoke readiness and discard the payload session. A still-pending hardware send for that node inhibits CAN until reset. |
@@ -185,8 +185,19 @@ or hardware TX request is pending and that the controller reports
 immediately before submission. A skipped slot drops the request. A probe
 stuck in hardware past the window latches silent. Check the analyzer for
 actual arbitration and start times. A matching node and nonce within 1 s
-establish inventory only. Age inventory after 30 s. Re-probe after a peer
-reset to bind the new boot and repeat HELLO.
+establish inventory only. Age inventory after 30 s. A reply for the same
+boot updates inventory without interrupting a healthy session, STOP or a
+camera job. A changed boot invalidates the session and sample and marks
+unfinished work unknown.
+
+**Session recovery.** A failed health or status poll clears `fresh` and
+blocks new simulated jobs. Suspend the session after three consecutive
+failed polls (a provisional bench setting), or if an otherwise matching
+poll reply identifies a different boot and the expected peer fails to
+complete that poll. A stray reply cannot install a boot. Healthy peers
+keep polling. Re-probe the affected peer, even for the same boot. Require
+HELLO and a new valid status report before resuming simulated jobs.
+Never replay interrupted work.
 
 | Peer | Request / reply IDs | Phase | After HELLO |
 | --- | --- | --- | --- |
@@ -211,7 +222,17 @@ skip occupied slots. Wait at least 2 ms after observed TX completion
 before submitting the next fragment on that route. A failed single-shot
 transmission ends the attempt. Short deadlines run from release through
 validation for 250 ms, including queue time. Discard incomplete packets
-after 500 ms between fragments or on earlier expiry.
+after 500 ms between fragments or on earlier expiry. Check live TIM2 at
+validation and again before submitting to the controller. Use interrupt
+timestamps for fragment gaps.
+
+Reserve one pending TX entry each for STOP and EPS. Radio and routine
+payload traffic share the third. Give each service frame 50 ms to
+complete, independent of the camera result wait. On the STM32, request
+cancellation at that limit and pause submission while draining RX. Require
+the pending bit to clear with proof of cancellation or transmission. Latch
+silent on ambiguous cancellation or if still pending at 52 ms or the
+earlier service deadline. These are provisional bench limits.
 
 **Simulation boundary.** The [host tests](../tests/engineering_a_traffic.c)
 submit a camera check and STOP through the same scheduler. Camera work has
@@ -232,6 +253,9 @@ jobs unknown. Record UART output and investigate before a supervised reset.
 `high` is the high-water mark of the corresponding shared or control queue.
 `boot` is the matched session, `sample` is the latest report request number
 and `at_ms` is its local validation time. Zero sample means no report.
+A retained sample with `fresh=0` is historical. EPS freshness also expires
+at 3 s, independently of inventory age. The flag indicates only transport
+status. Individual sensor ages and validity still require D08 checks.
 `ok` counts completed exchanges including HELLO. Rejects, skips, drops,
 invalid frames, suspected duplicates, errors and timeouts are separate.
 
@@ -239,11 +263,14 @@ The rolling counters use 135 bits per frame at 500 kbit/s. Routine and
 total peaks saturate at 186 frames per second and 75 per 100 ms, respectively.
 `excess` counts observations above the 185 / 74 review thresholds. Defer
 discovery and new camera work first. STOP bypasses utilization gates.
-Software counts serviced RX, confirmed TX and observed protocol error
-flags. Flags can coalesce. Verify actual wire load, retransmissions, STOP
-start of frame, reply latency, task margins and loss under camera and UART
-load with a CAN analyzer before qualifying D12. Record the trace and
-queue peaks on the ICD **CAN schedule** worksheet.
+Merge RX timestamps from both queues in time order for accounting while
+dispatching STOP first. Count confirmed TX even after a deadline. TX and
+protocol errors use the time the task observes the registers, with 1 ms
+clock resolution and possible polling delay. Error flags can coalesce.
+Verify actual wire load, retransmissions, STOP start of frame, reply
+latency, task margins and loss under camera and UART load with a CAN
+analyzer before qualifying D12. Record the trace and queue peaks on
+the ICD **CAN schedule** worksheet.
 
 ## Observe startup and qualify on hardware
 
