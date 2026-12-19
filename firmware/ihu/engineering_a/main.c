@@ -274,6 +274,14 @@ static void diagnostics(void *arg)
         output(text, size, sizeof(text));
         payload_status(&view.report, text, sizeof(text));
         eps_status(&view.report, text, sizeof(text));
+        static const char *const holds[] = {
+            "none_in_fixture", "controller", "fault_input", "pack", "charger_status",
+            "charger_idle", "charger_adc"
+        };
+        size = snprintf(text, sizeof(text),
+            "D08 switch=inhibited physical=read_only limits=unset cut_delay=unset sensor_hold=%s\r\n",
+            report->fresh[EPS] ? holds[d08_sensor_hold(&report->eps, false)] : "session");
+        output(text, size, sizeof(text));
         radio_status(&view.report, text, sizeof(text));
         size = snprintf(text, sizeof(text),
             "D12 queued=%u ready=%u peak_1s=%u peak_100ms=%u excess=%" PRIu32 "/%" PRIu32 "\r\n",

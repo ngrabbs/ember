@@ -3,6 +3,9 @@
 #include "eps_health.h"
 #include "radio_health.h"
 #include "payload_health.h"
+#ifdef D08_POWER_SIM
+#include "eps_power.h"
+#endif
 
 /* Ordered by service priority. Discovery is never fragmented. */
 typedef enum { STOP, EPS, RADIO, PAYLOAD, DISCOVERY, OTHER, ROUTES } d12_route;
@@ -85,6 +88,10 @@ typedef struct {
     d12_stats stats[ROUTES];
     d12_window routine, burst;
     d12_event stop, camera;
+#ifdef D08_POWER_SIM
+    d08_power power;
+    d12_event power_event;
+#endif
     d08_health eps;
     d09_health radio;
     d07_health payload;
@@ -113,3 +120,13 @@ bool d12_recover(d12 *s, const ea_node *n);
 /* Camera integration simulator only. Never admitted by the STM32. */
 bool d12_camera(d12 *s, const ea_node *n, uint32_t now);
 bool d12_camera_recorded(d12 *s, uint32_t request);
+
+#ifdef D08_POWER_SIM
+d08_reason d08_request(d12 *s, const ea_node *n, uint8_t target,
+                       const d08_release *release, uint32_t now);
+bool d08_recorded(d12 *s, uint32_t request);
+bool d08_admissible(const d12 *s, const ea_node *n, uint32_t now);
+void d08_observe(d12 *s, const uint8_t report[D08_SIZE]);
+void d08_lost(d12 *s);
+void d08_complete(d12 *s, const ul_packet *reply, uint32_t now);
+#endif

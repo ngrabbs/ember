@@ -51,3 +51,8 @@ bool d08_new_report(const d08_health *h, const uint8_t *body);
 void d08_accept(d08_health *h, const uint8_t *body, uint32_t release, uint32_t now);
 bool d08_live(const d08_health *h);
 bool d08_convert(const d08_health *h, d08_readings *out);
+
+/* Diagnostic only. Passing these sensor checks cannot authorize a switch. */
+typedef enum { SENSOR_OK, SENSOR_CONTROL, SENSOR_INPUT, SENSOR_PACK, SENSOR_CONFIG,
+               SENSOR_IDLE, SENSOR_ADC } d08_hold;
+d08_hold d08_sensor_hold(const d08_health *h, bool battery_idle);

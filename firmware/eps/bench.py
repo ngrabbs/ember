@@ -95,13 +95,17 @@ class BenchEPS:
         if last_at - self.started >= RESPONSE_MS:
             return []
         self.free_at = last_at + PACING_MS
+        self._commit(p, reply, now)
+        return stream
+
+    def _commit(self, p, reply, now):
+        """Commit only once the complete reply fits the response budget."""
         if p != self.last:
             if reply.kind in (2, 0x19):
                 self.identified = reply.kind == 0x19
             elif reply.kind == SERVICE['report_type']:
                 self.sequence = (self.sequence + 1) & 0xffff
             self.last, self.reply = p, reply
-        return stream
 
 
 if __name__ == '__main__':

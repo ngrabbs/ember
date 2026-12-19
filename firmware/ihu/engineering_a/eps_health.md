@@ -32,9 +32,11 @@ nonce and nonzero boot. Send one transaction per EPS slot on 6A0/6A1 hex.
 | Health at 1 Hz | A0 / A1 | 4 / 96 | Expected EPS boot in request, 7 + 30 frames, advancing report sequence and valid layout within 250 ms |
 
 Expect identity and first health in successive slots after HELLO. Identity
-correlates builds without authenticating them. A failed identity exchange
-requires a new operator probe. A change of EPS boot clears all samples.
-After suspension, use `probe eps` and repeat HELLO and identification.
+correlates builds without authenticating them. A failed HELLO or identity
+exchange requires a new operator probe. A missed HELLO acknowledgement
+suspends EPS traffic until that probe succeeds. A change of EPS boot
+clears all samples. After suspension, use `probe eps` and repeat HELLO
+and identification.
 If the same boot had a previous report, the first matched health reply
 sets a new baseline for all three counters. Keep the prior raw sample
 and timestamp as history with `fresh=0`. Only a subsequent advancing
@@ -119,7 +121,9 @@ A failed sensor leaves the other sources independently observable.
   Neither replaces U7 current. Verify [the fixed vector](../tests/test_eps_rev_b.py)
   against both endpoint implementations before connecting real sensors.
 
-No switch request, fault clearance, automatic cut, local sensor write or
-RF path exists in this integration. The simulator rejects ON and OFF.
+The STM32 and the original read-only responder keep ON and OFF inhibited.
+The [separate host simulation](eps_power.md) exercises guarded commands.
+UART reports the first sensor hold against the external-input fixture.
+No sample or session permits physical switching, fault clearance or RF.
 Actual EPS firmware, source calibration, PB15 reset behavior, PB9 and CAN
 branch startup, electrical limits and on-wire timing remain bench work.

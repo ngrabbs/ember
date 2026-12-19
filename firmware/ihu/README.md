@@ -11,7 +11,9 @@ Walter MCU. Choose the guide for the hardware on your bench.
   operator-selected discovery, scheduled CAN A polls,
   [EPS Rev B health](engineering_a/eps_health.md) and
   [Y24 receive-only startup](../transceiver/engineering_a.md). [Jetson health and STOP](../payload/engineering_a.md)
-  default to simulated poweroff. Camera commands stay inhibited. Bench acceptance is open.
+  default to simulated poweroff. [Guarded EPS commands](engineering_a/eps_power.md)
+  run only in the host simulation. Physical EPS switching, camera commands
+  and RF transmission stay inhibited. Bench acceptance is open.
 - **RP2040 CAN Feather** is the default target. The instructions below
   cover this board. Its recorded UHF bench build is
   [IHU 0.32.0](releases/0.32.0/README.md). The earlier

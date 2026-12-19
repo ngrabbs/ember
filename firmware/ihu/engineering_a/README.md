@@ -11,8 +11,9 @@ selected peers, poll health and issue an explicit payload STOP. Use the
 [EPS Rev B bench profile](eps_health.md) and the dedicated
 [Y24 receive-only image](../../transceiver/engineering_a.md).
 [Jetson STOP](../../payload/engineering_a.md) defaults to simulation.
-Camera commands, EPS switching, automatic cuts and RF commands stay
-disabled. The legacy application,
+The [guarded EPS command exercise](eps_power.md) runs only on the host.
+Camera commands, physical EPS switching, automatic cuts and RF commands
+stay disabled on the STM32. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
 startup, boot demo, RX-only startup and flight options.
 
@@ -195,11 +196,11 @@ boot updates inventory without interrupting a healthy session, STOP or a
 camera job. A changed boot invalidates the session and sample and marks
 unfinished work unknown.
 
-**Session recovery.** If radio or payload HELLO fails, repeat the affected probe after
-checking the link. The Pico may already have consumed the one HELLO allowed
-by discovery. Failed firmware identity on any peer also requires a new
-probe. A failed poll clears that peer’s `fresh` flag. A failed payload
-poll blocks new payload commands. Suspend the session after three consecutive
+**Session recovery.** If HELLO or firmware identity fails on any peer,
+check the link and repeat the affected probe. The peer may have consumed
+its one HELLO even if the IHU missed the acknowledgement. A failed poll
+clears that peer’s `fresh` flag. A failed payload poll blocks new payload
+commands. Suspend the session after three consecutive
 failed polls (a provisional bench setting), or if an otherwise matching
 poll reply identifies a different boot and the expected peer fails to
 complete that poll. A stray reply cannot install a boot. Healthy peers
