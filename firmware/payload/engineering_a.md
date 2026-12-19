@@ -14,9 +14,16 @@ halt signal to the IHU. Record shutdown as **unconfirmed**.
 2. For a physical trial, first satisfy the ICD's D01, D05, D06, D10 and D11
    holds. Use the supervised, cooled P3767-0005 microSD build with verified
    non-Super 7 W mode, fan and no Wi-Fi. Provide independent supervision of
-   the feed throughout. On the four-board bench terminate CAN A at radio and
-   carrier, remove the EPS plug and leave CAN B inactive. Do not run the Pi
-   installer, overlay, camera services or a second node 4 responder.
+   the feed throughout. The [ground prototype package](../../hardware/payload_compute/review/ground-prototype/README.md#assembly-review)
+   leaves **R53 unpopulated**. For the four-board bench, remove power and
+   verify the extension from H1.1/3 to U22 and the R53 pads. Fit a 120 Ω
+   resistor at R53 and verify it on the isolated carrier. Remove the
+   temporary EPS plug when connecting the extension. Leave EPS R13
+   unpopulated and both IHU termination links open. With the radio end
+   terminated through JP1/R5, confirm approximately 60 Ω across the full
+   unpowered trunk. Restore the EPS plug if the extension is removed.
+   Leave CAN B inactive. Do not run the Pi installer, overlay, camera
+   services or a second node 4 responder.
 3. Export from the same clean Git revision as the IHU using
    `python3 firmware/payload/export.py /tmp/ember-payload-export`. Record the
    SHA and move the export to the Jetson. Configure native `can0` externally
@@ -33,11 +40,17 @@ halt signal to the IHU. Record shutdown as **unconfirmed**.
    ```
 
    Optionally supply `--temp-path` for a verified millidegree Celsius sensor.
-   The responder reads space and temperature off the CAN thread. It has no
-   camera command handler. Only jobs admitted through the local `Work.admit`
-   interface are covered. A job must return after finalizing its own results,
-   metadata and file handles, and raise on failure. External writers and
-   detached jobs are unsupported. There is no flight or live camera release.
+   The responder uses one independent sampler with at most one outstanding
+   space and temperature read. Continue polling while a local job runs.
+   A missing, failed or stale storage measurement still blocks STOP.
+   The responder has no camera command handler. Only trusted jobs admitted
+   through `Work.admit` are covered. Use `work.write(relative_path, data)`
+   for **every** result and metadata file. Supply bytes, an existing private
+   parent directory and a new filename. The helper checks the write, flush,
+   fsync and close on the original writer. A failed write remains latched
+   even if the job catches the error. A job returning without a checked
+   write fails. Raise on any other job error. External writers and detached
+   jobs are unsupported. There is no flight or live camera release.
 5. On the provisioned primary's UART, issue `payload ready`, then
    `probe payload`. Require the expected boot, identity and fresh layout 2
    health with `simulated=1 stop_enabled=1`. A Pi layout 1 report is diagnostic
@@ -66,11 +79,20 @@ on all peers. B stays passive unless explicitly provisioned as sole primary.
   ends. A failed poll clears IHU freshness. A frozen v2 uptime cannot refresh
   it. Re-probe after three misses or a failed HELLO or identity exchange.
 - STOP uses its own filter, reassembly, response reservation and STM32 FIFO1.
-  Each lane admits one whole response and waits for a matching local echo
+  Each lane reserves one whole response and waits for a matching local echo
   before advancing, with at least 2 ms between fragments. Check the first
   request frame within 10 ms and complete A5 within 250 ms of submission.
   Polling EPS and radio continues independently. Timing still needs wire
-  measurements under load.
+  measurements under load. The IHU checks FIFO order even when A5 and A6
+  were already queued together. A5 validation starts the observation
+  deadline independently of the original request time.
+- Each route has one additional slot for a correlated BUSY (type 7F,
+  reason 05 hex). Finish the current packet first. Count further overflow
+  as a drop. Keep the last completed request and reply per route within
+  the session. Only exact duplicates can retrieve the cached reply. This
+  never runs the action twice, refreshes permissions or extends a deadline.
+  Ignore conflicting, malformed and unauthorized requests. The foreground
+  responder exits after the terminal outcome without waiting for retries.
 - A4 closes admission. After A5 transmission, drain any accepted job and
   [synchronize the files and directories](https://man7.org/linux/man-pages/man2/fsync.2.html)
   in the run tree, including the parent directory entry. Reject links,
@@ -79,7 +101,9 @@ on all peers. B stays passive unless explicitly provisioned as sole primary.
   permit it. Withhold A6. No timer initiates power removal.
 - Only the first matching A6 after A5 is valid. The peer requires
   [SocketCAN driver confirmation](https://docs.kernel.org/networking/can.html#raw-socket-returned-message-flags)
-  of the last A6 fragment before the local poweroff step. This cannot prove
+  of the last A6 fragment before the local poweroff step. A timely final
+  echo remains valid across a delayed scheduler tick. Process queued faults
+  and authority changes before the single local attempt. This cannot prove
   receipt by the primary. A fault, broken session or missing confirmation
   can leave different observations on the two sides. A command already sent
   cannot be recalled. Record errors locally, keep the feed supervised and

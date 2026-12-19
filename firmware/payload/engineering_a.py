@@ -16,6 +16,7 @@ CAMERAS, STORAGE, WORKER, CAPTURE, WRITES, HOT, INHIBITED, PROFILE, SIMULATED, C
     1 << bit for bit in range(10))
 CLOSED, DRAINED, SYNCED, OFF_NEXT, SIM_REPLY = 1, 2, 4, 8, 128
 SHORT_MS, STALE_MS, ECHO_MS, GAP_MS = 250, 3000, 50, 2
+ERR_BUSY = 5  # CF_BUSY on the payload service
 
 
 @dataclass(frozen=True)
@@ -29,12 +30,15 @@ class Sample:
 
 
 class Lane:
-    """One complete reply or nothing. Confirmation advances exactly one fragment."""
+    """One active reply, one reserved BUSY and one completed exchange per route."""
     def __init__(self, route):
         self.reader = can.Reassembler(route)
+        self.route = STOP_RX if route == STOP_TX else can.REPLY_ID
         self.start = self.ready = 0
         self.frames = []
         self.pending = None
+        self.completed = self.completing = self.deferred = None
+        self.busy = self.replayed = self.dropped = 0
 
     def read(self, route, data, now):
         if self.reader.active and now >= self.start + SHORT_MS:
@@ -49,12 +53,35 @@ class Lane:
         self.frames = [(route, frame) for frame in frames]
         self.kind, self.deadline = kind, deadline
 
+    def reply(self, request, response, deadline, *, replay=False):
+        # Cached responses and BUSY must never advance the application session.
+        event = None if replay or (response.kind == can.ERROR and
+                                   response.payload == bytes([ERR_BUSY])) else response.kind
+        self.queue(self.route, can.fragments(response), event, deadline)
+        if not replay and response.kind != ACCEPT:
+            self.completing = (request, response)
+
+    def reject_busy(self, request, boot):
+        if self.deferred is not None:
+            self.dropped += 1
+            return
+        self.busy += 1
+        error = can.Packet(can.ERROR, boot, request.origin, request.request, bytes([ERR_BUSY]))
+        self.deferred = (request, error, self.start + SHORT_MS)
+
     def check(self, now):
         if self.frames and (now >= self.deadline or
                             (self.pending is not None and now >= self.pending + ECHO_MS)):
             raise TimeoutError('response or TX confirmation deadline')
 
     def take(self, now):
+        if not self.frames and self.deferred:
+            request, response, deadline = self.deferred
+            self.deferred = None
+            if now >= deadline:
+                self.dropped += 1
+            else:
+                self.reply(request, response, deadline)
         if self.frames and self.pending is None and now >= self.ready:
             self.pending = now
             return self.frames[0]
@@ -66,6 +93,8 @@ class Lane:
         self.pending = None
         self.frames.pop(0)
         self.ready = now + GAP_MS
+        if not self.frames and self.completing:
+            self.completed, self.completing = self.completing, None
         return self.kind if not self.frames else None
 
 
@@ -93,11 +122,15 @@ class Peer:
         self.poweroff, self.verified_7w = poweroff, verified_7w
         self.control, self.routine = Lane(STOP_TX), Lane(can.REQUEST_ID)
         self.origin = self.nonce = self.last = 0
+        self.stop_request = None
         self.hello = self.identified = self.probed = False
         self.health_until = self.probe_until = 0
         self.capable = False
         self.stage = 'open'
-        self.dropped = 0
+
+    @property
+    def dropped(self):
+        return self.control.dropped + self.routine.dropped
 
     def _configured(self, sender):
         return sender & ~0x7ff == self.prefix and sender & 0x7ff < 2043
@@ -110,19 +143,23 @@ class Peer:
             return
         if not self._configured(origin):
             if self.origin:
+                self.stage = 'failed'
                 raise RuntimeError('conflicting D04 assignment')
             return
         if origin < self.origin or (origin == self.origin and nonce <= self.nonce):
             return
         if origin != self.origin:
-            if self.stage != 'open' or self.routine.frames:
+            if self.stage != 'open' or self.routine.frames or self.routine.deferred:
+                self.stage = 'failed'
                 raise RuntimeError('authority changed during transaction')
             self.origin, self.last = origin, 0
             self.hello = self.identified = self.probed = False
             self.health_until = self.probe_until = 0
             self.control, self.routine = Lane(STOP_TX), Lane(can.REQUEST_ID)
         self.nonce = nonce
-        if node == can.NODE and self.stage == 'open' and not self.routine.frames:
+        if (node == can.NODE and self.stage == 'open' and
+                not self.routine.frames and not self.routine.deferred):
+            self.routine.completed = None
             self.probed = False
             self.probe_until = now + STALE_MS
             self.routine.queue(can.DISCOVERY_ID, [can.discovery(data, self.boot)], 0, now + SHORT_MS)
@@ -152,37 +189,49 @@ class Peer:
         p = lane.read(route, data, now)
         if p is None:
             return
-        if (p.version != 1 or p.sender != p.origin or p.origin != self.origin or
-                p.request <= self.last or self.stage != 'open' or lane.frames):
-            self.dropped += 1
+        if p.version != 1 or p.sender != p.origin or p.origin != self.origin:
+            lane.dropped += 1
+            return
+        if (lane.completed and p == lane.completed[0] and not (lane.frames or lane.deferred)
+                and self.stage not in ('final_pending', 'reporting', 'confirmed')):
+            lane.reply(p, lane.completed[1], lane.start + SHORT_MS, replay=True)
+            lane.replayed += 1
+            return
+        if p.request <= self.last or self.stage not in ('open', 'accepting', 'draining'):
+            lane.dropped += 1
             return
         if route == STOP_TX:
-            if (p.kind != STOP or p.payload != struct.pack('>I', self.boot) or
-                    not self.identified or now >= self.health_until):
-                self.dropped += 1
-                return
-            self.last = p.request
+            valid = (p.kind == STOP and p.payload == struct.pack('>I', self.boot) and
+                     self.identified and now < self.health_until)
+        else:
+            valid = not p.payload and (
+                (p.kind == can.HELLO and self.probed and now < self.probe_until) or
+                (p.kind == can.IDENT and self.hello and not self.identified) or
+                (p.kind == can.STATUS and self.identified))
+        if not valid:
+            lane.dropped += 1
+            return
+        self.last = p.request
+        if self.stage != 'open' or lane.frames or lane.deferred:
+            lane.reject_busy(p, self.boot)
+            return
+        if route == STOP_TX:
+            self.stop_request = p
             self.work.close()  # Constant time. No worker or disk wait before acceptance.
             self.stage = 'accepting'
             self._progress(ACCEPT, lane.start + SHORT_MS)
             return
-        if p.payload:
-            return
         uptime = (now - self.start) & 0xffffffff
-        if p.kind == can.HELLO and self.probed and now < self.probe_until:
+        if p.kind == can.HELLO:
             self.probed = self.identified = self.hello = False
             self.health_until = 0
             body = b''
-        elif p.kind == can.IDENT and self.hello and not self.identified:
+        elif p.kind == can.IDENT:
             body = self.identity + struct.pack('>II', self.boot, uptime)
-        elif p.kind == can.STATUS and self.identified:
-            body = self._health(now, uptime)
         else:
-            self.dropped += 1
-            return
-        self.last = p.request
+            body = self._health(now, uptime)
         response = can.Packet(p.kind + 1, self.boot, self.origin, p.request, body)
-        lane.queue(can.REPLY_ID, can.fragments(response), response.kind, lane.start + SHORT_MS)
+        lane.reply(p, response, lane.start + SHORT_MS)
 
     def _progress(self, kind, deadline):
         if kind == can.ERROR:
@@ -192,8 +241,8 @@ class Peer:
             if kind == SAVED:
                 flags |= DRAINED | SYNCED | OFF_NEXT
             body = PROGRESS.pack(1, flags, 0, self.boot)
-        packet = can.Packet(kind, self.boot, self.origin, self.last, body)
-        self.control.queue(STOP_RX, can.fragments(packet), kind, deadline)
+        packet = can.Packet(kind, self.boot, self.origin, self.stop_request.request, body)
+        self.control.reply(self.stop_request, packet, deadline)
 
     def confirm(self, route, data, now):
         lane = self.control if route == STOP_RX else self.routine
@@ -217,12 +266,23 @@ class Peer:
 
     def tick(self, now):
         """Call after draining both RX queues, including errors and local echoes."""
+        if self.stage == 'confirmed':
+            # The last A6 echo met the deadline. Once queued faults and role
+            # changes have been processed, a later tick cannot undo that fact.
+            self.stage = 'simulated' if self.poweroff is None else 'poweroff_requested'
+            if self.poweroff is not None:
+                self.poweroff()  # Latch before dispatch. Never retry even on error.
+            return None
         self.control.check(now)
         self.routine.check(now)
-        if self.stage in ('draining', 'confirmed') and now >= self.deadline:
+        if self.stage in ('draining', 'final_pending') and now >= self.deadline:
             self.stage = 'failed'
             raise TimeoutError('D07 final observation deadline')
         if self.stage == 'draining' and self.drain.done():
+            # Finish any already reserved control response first. Close the
+            # reservation now so more requests cannot starve the final reply.
+            self.stage = 'final_pending'
+        if self.stage == 'final_pending' and not (self.control.frames or self.control.deferred):
             self.stage = 'reporting'
             try:
                 self.drain.result()
@@ -230,8 +290,4 @@ class Peer:
                 self._progress(can.ERROR, self.deadline)
             else:
                 self._progress(SAVED, self.deadline)
-        if self.stage == 'confirmed':
-            self.stage = 'simulated' if self.poweroff is None else 'poweroff_requested'
-            if self.poweroff is not None:
-                self.poweroff()  # One attempt, after the last confirmed A6 fragment.
         return self.control.take(now) or self.routine.take(now)

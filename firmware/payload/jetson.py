@@ -74,14 +74,16 @@ def storage(root, thermal):
 
 
 class Work:
-    """Single owner admits work. A single worker serializes finalization behind it."""
+    """One job at a time, with independent bounded health sampling."""
     def __init__(self, root, pool, thermal=None):
         self.directory = root.lstat()
         if not stat.S_ISDIR(self.directory.st_mode) or root.resolve() == Path('/'):
             raise ValueError('use a private run directory')
         self.root, self.pool, self.thermal = root, pool, thermal
+        self.sampler = ThreadPoolExecutor(max_workers=1, thread_name_prefix='health')
         self.closed = self.failed = False
         self.active = self.reading = self.cached = None
+        self._writing = False
         self.completed = self.flags = 0
         self.last = self.submitted = self.next = -1
 
@@ -95,17 +97,52 @@ class Work:
             self.active = None
             self.flags = 0
 
+    def write(self, name, data):
+        """Create a result or metadata file from the admitted job, under the run root."""
+        if not self._writing or self._write_failed:
+            raise RuntimeError('no active writer or previous write failed')
+        # Latch failure even when the caller catches a write or close error.
+        self._write_failed = True
+        relative = Path(name)
+        if relative.is_absolute() or '..' in relative.parts or not relative.name:
+            raise ValueError('require a relative evidence path')
+        if not os.path.samestat(self.directory, self.root.lstat()):
+            raise OSError('run directory changed')
+        path = self.root
+        for part in relative.parts[:-1]:
+            path /= part
+            if not stat.S_ISDIR(path.lstat().st_mode):
+                raise ValueError('invalid evidence directory')
+        with (path / relative.name).open('xb') as writer:
+            if writer.write(data) != len(data):
+                raise OSError('short evidence write')
+            writer.flush()
+            os.fsync(writer.fileno())
+        self._written = True
+        self._write_failed = False
+
+    def _run_job(self, job):
+        self._writing = True
+        self._written = self._write_failed = False
+        try:
+            job()
+            if self._write_failed or not self._written:
+                raise OSError('job did not complete checked evidence writes')
+        finally:
+            self._writing = False
+
     def admit(self, job, flags=d07.WRITES):
-        """Local adapter for trusted jobs. No CAN or CLI capture entry point."""
+        """Trusted local jobs use write() for all results, including metadata."""
         self._collect()
         if self.closed or self.failed or self.active:
             return False
-        self.active = self.pool.submit(job)
+        self.active = self.pool.submit(self._run_job, job)
         self.flags = flags
         return True
 
     def close(self):
         self.closed = True
+        self.sampler.shutdown(wait=False)
 
     def finish(self):
         if not self.closed:
@@ -137,7 +174,7 @@ class Work:
             self.reading = None
         if not self.reading and now >= self.next:
             self.submitted, self.next = now, now + 1000
-            self.reading = self.pool.submit(storage, self.root, self.thermal)
+            self.reading = self.sampler.submit(storage, self.root, self.thermal)
 
     def sample(self, now):
         flags = self.flags | d07.WORKER
@@ -218,6 +255,7 @@ def run(args):
         check_can()
         pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
         work = Work(args.run_dir, pool, args.temp_path)
+        stack.callback(work.close)
         boot = secrets.randbelow(0x7fffffff) + 1
         if poweroff:
             boot |= 0x80000000
@@ -240,9 +278,12 @@ def run(args):
                     raise RuntimeError('short CAN write')
             if previous != peer.stage:
                 logging.info('at_ms=%d origin=%d request=%d stage=%s', ms(), peer.origin,
-                             peer.last, peer.stage)
+                             peer.stop_request.request if peer.stop_request else peer.last, peer.stage)
                 previous = peer.stage
             if peer.stage in ('failed', 'poweroff_requested', 'simulated'):
+                for lane in (peer.control, peer.routine):
+                    logging.info('reply_id=%03x busy=%d cached=%d dropped=%d bad=%d',
+                                 lane.route, lane.busy, lane.replayed, lane.dropped, lane.reader.errors)
                 return int(peer.stage == 'failed')
             select.select([control, routine], [], [], .001)
 

@@ -33,7 +33,7 @@ typedef struct {
     cf_reader reader;
     uint8_t wire[WIRE_LIMIT];
     uint8_t length, index, type;
-    uint32_t release, request, boot, next_tx, submitted;
+    uint32_t release, request, boot, next_tx, submitted, accepted_at;
     d12_phase phase;
     bool pending_tx, boot_conflict, simulated;
 } d12_transaction;

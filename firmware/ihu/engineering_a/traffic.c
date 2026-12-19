@@ -269,7 +269,7 @@ static bool expired(d12_route r, const d12_transaction *t, uint32_t now)
 {
     if (t->phase == FREE) return false;
     uint32_t elapsed = now - t->release;
-    if (t->phase == WAIT_SAVED) return elapsed >= D07_FINAL_MS;
+    if (t->phase == WAIT_SAVED) return now - t->accepted_at >= D07_FINAL_MS;
     if (t->pending_tx && now - t->submitted >= FRAME_MS) return true;
     if (r == STOP && !t->index && elapsed > STOP_FIRST_MS) return true;
     return elapsed >= (t->type == PL_FIRE_CHECK ? CAMERA_MS : SHORT_MS);
@@ -488,8 +488,9 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
         }
     } else if (p->type == STOP_ACCEPT) {
         s->stop.outcome = ACCEPTED;
-        s->stop.accepted = now;
-        t->release = now; /* Bound observation only. No power action at expiry. */
+        /* FIFO order establishes A5 before A6. Both may already be queued
+         * when A5 is validated, so keep the original RX admission boundary. */
+        s->stop.accepted = t->accepted_at = now;
         t->phase = WAIT_SAVED;
         return;
     } else if (event) {

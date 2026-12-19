@@ -1142,6 +1142,45 @@ static void radio_link(void)
     assert(!s.eps.received && !s.eps.identified);
 }
 
+static void queued_stop_replies(void)
+{
+    /* Separate ISR arrival time from task validation, also across TIM2 wrap. */
+    for (unsigned scenario = 0; scenario < 5; ++scenario) {
+        uint32_t start = scenario == 2 ? UINT32_MAX - 35 : 0;
+        reset(start);
+        connect(PAYLOAD);
+        assert(d12_stop(&s, &n, start));
+        for (unsigned i = 0; i < 16; ++i) tick(start + i);
+        for (unsigned k = 0; k < 2; ++k) {
+            bool saved = scenario == 3 ? k == 0 : k != 0;
+            ul_packet p = response(STOP, saved ? STOP_SAVED : STOP_ACCEPT, D07_ACK_SIZE);
+            uint8_t wire[UL_WIRE_MAX];
+            size_t size = ul_encode(&p, wire);
+            cf_frame f;
+            for (unsigned i = 0; cf_fragment(wire, size, STOP_RX, (uint16_t)p.request, i, &f); ++i) {
+                unsigned at = 20 + k * 16 + i * 2;
+                d12_push(&rx, &f, start + at);
+                if ((scenario == 1 || scenario == 2) && (at < 34 || at >= 38))
+                    assert(d12_drain(&s, &n, &rx, start + at));
+            }
+        }
+        assert(d12_drain(&s, &n, &rx, start + (scenario == 4 ? SHORT_MS : 52)));
+        assert(!s.stats[STOP].dropped);
+        if (scenario == 4) {
+            assert(s.stop.outcome == UNKNOWN && !s.stop.accepted);
+        } else if (scenario == 3) {
+            assert(s.stop.outcome == ACCEPTED && s.stats[STOP].invalid);
+            tick(s.stop.accepted + D07_FINAL_MS);
+            assert(s.stop.outcome == UNKNOWN);
+        } else {
+            assert(s.stop.outcome == REPORTED && !s.stats[STOP].invalid);
+            assert(s.stop.accepted == start + (scenario ? 38 : 52));
+            assert(s.stop.reply.stamp == start + (scenario ? 50 : 52));
+        }
+    }
+    puts("PASS D07 queued and split A5/A6, clock wrap, inverse order and late validation");
+}
+
 static void payload_stop(void)
 {
     reset(0);
@@ -1254,6 +1293,7 @@ static void payload_stop(void)
 
 int main(void)
 {
+    queued_stop_replies();
     payload_stop();
     radio_hello_loss();
     puts("PASS D09 lost HELLO acknowledgements, rejection, local TX failure and explicit recovery");

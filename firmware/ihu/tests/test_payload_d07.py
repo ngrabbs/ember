@@ -82,6 +82,9 @@ class JetsonTests(unittest.TestCase):
     def test_dictionary_and_simulation(self):
         services = DICTIONARY['can_services']
         h, s = services['JETSON_HEALTH'], services['JETSON_STOP']
+        for service in (h, s):
+            self.assertEqual((service['error_type'], service['errors']['BUSY']), (can.ERROR, d.ERR_BUSY))
+        self.assertEqual(s['errors']['WORK_FAILED'], 11)
         self.assertEqual((h['request_id'], h['reply_id'], h['query_type'], h['report_type']),
                          (0x740, 0x741, can.STATUS, can.STATUS_ACK))
         self.assertEqual((s['request_id'], s['reply_id'], s['query_type'], s['accept_type'],
@@ -177,7 +180,120 @@ class JetsonTests(unittest.TestCase):
         self.reply(d.STOP_RX)
         with self.assertRaises(RuntimeError):
             self.peer.feed(can.QUERY_ID, bytes.fromhex('0101000200001001'), self.now)
+        self.peer.tick(self.now)
         self.assertFalse(self.calls)
+
+    def test_on_time_final_echo_delayed_dispatch_and_duplicate(self):
+        self.start(True)
+        self.handshake()
+        self.accept()
+        self.work.finish.return_value.set_result(None)
+        self.now = self.peer.deadline - 15
+        saved = self.reply(d.STOP_RX)
+        self.assertEqual(self.now - 2, self.peer.deadline - 1)
+        self.assertEqual(self.peer.stage, 'confirmed')
+        self.assertFalse(self.calls)
+        self.peer.tick(self.now)
+        self.assertEqual(self.calls, ['mock'])
+        self.query(d.STOP, 4, self.target)
+        self.assertEqual(self.reply(d.STOP_RX), saved)
+        self.peer.tick(self.now)
+        self.assertEqual(self.calls, ['mock'])
+        self.work.close.assert_called_once()
+        self.work.finish.assert_called_once()
+
+    def test_late_final_echo_does_not_dispatch(self):
+        self.start(True)
+        self.handshake()
+        self.accept()
+        self.work.finish.return_value.set_result(None)
+        self.now = self.peer.deadline - 15
+        self.reply(d.STOP_RX, False)
+        with self.assertRaises(TimeoutError):
+            self.peer.confirm(*self.last, self.peer.deadline)
+        self.assertFalse(self.calls)
+
+    def test_failed_poweroff_is_one_attempt(self):
+        self.start(True)
+        self.peer.poweroff = Mock(side_effect=OSError('systemd refused'))
+        self.handshake()
+        self.accept()
+        self.work.finish.return_value.set_result(None)
+        self.reply(d.STOP_RX)
+        with self.assertRaises(OSError):
+            self.peer.tick(self.now)
+        self.peer.tick(self.now + 1)
+        self.peer.poweroff.assert_called_once()
+
+    def test_cached_status_cannot_refresh_stop_or_cross_sessions(self):
+        original = self.handshake()
+        until = self.peer.health_until
+        self.now = until - 5
+        self.query(can.STATUS, 3)
+        self.assertEqual(self.reply(), original)
+        self.work.sample.assert_called_once()
+        self.assertEqual(self.peer.health_until, until)
+        self.query(d.STOP, 4, self.target)
+        self.work.close.assert_not_called()
+        self.query(can.STATUS, 3, b'conflict')
+        self.query(can.HELLO, 3)
+        self.assertIsNone(self.peer.tick(self.now))
+        self.peer.feed(can.QUERY_ID, bytes.fromhex('0104000200001001'), self.now)
+        probe = self.peer.tick(self.now)
+        self.peer.confirm(*probe, self.now)
+        self.query(can.STATUS, 3)
+        self.query(can.STATUS, 3, origin=ORIGIN+1)
+        self.assertIsNone(self.peer.tick(self.now))
+
+    def test_bounded_busy_and_cached_rejection(self):
+        self.handshake()
+        self.query(can.STATUS, 4)
+        self.query(can.STATUS, 5, b'bad')
+        self.query(can.STATUS, 5, origin=0x1800)
+        self.assertEqual(self.peer.routine.busy, 0)
+        self.query(can.STATUS, 5)
+        self.query(can.STATUS, 6)
+        self.assertEqual((self.peer.routine.busy, self.peer.routine.dropped), (1, 3))
+        first = self.reply()
+        self.assertEqual((first.kind, first.request), (can.STATUS_ACK, 4))
+        until = self.peer.health_until
+        busy = self.reply()
+        self.assertEqual(busy, can.Packet(can.ERROR, self.boot, self.origin, 5, bytes([5])))
+        self.assertIsNone(self.peer.tick(self.now))
+        self.query(can.STATUS, 5)
+        self.assertEqual(self.reply(), busy)
+        self.assertEqual(self.peer.health_until, until)
+        self.assertEqual(self.work.sample.call_count, 2)
+
+    def test_busy_does_not_steal_shutdown_identity(self):
+        self.handshake()
+        self.query(d.STOP, 4, self.target)
+        self.query(d.STOP, 5, self.target)
+        self.query(can.STATUS, 6)
+        self.assertEqual(self.reply(d.STOP_RX).request, 4)
+        deadline = self.peer.deadline
+        self.assertEqual(self.reply(d.STOP_RX),
+                         can.Packet(can.ERROR, self.boot, self.origin, 5, bytes([5])))
+        self.assertEqual(self.reply(), can.Packet(can.ERROR, self.boot, self.origin, 6, bytes([5])))
+        self.assertEqual(self.peer.deadline, deadline)
+        self.work.finish.return_value.set_result(None)
+        final = self.reply(d.STOP_RX)
+        self.assertEqual((final.kind, final.request), (d.SAVED, 4))
+        self.work.finish.assert_called_once()
+
+    def test_immediate_drain_finishes_reserved_busy_before_final(self):
+        self.handshake()
+        self.query(d.STOP, 4, self.target)
+        self.query(d.STOP, 5, self.target)
+        self.work.finish.return_value.set_result(None)
+        self.assertEqual(self.reply(d.STOP_RX).kind, d.ACCEPT)
+        self.assertEqual(self.reply(d.STOP_RX),
+                         can.Packet(can.ERROR, self.boot, self.origin, 5, bytes([5])))
+        self.query(d.STOP, 5, self.target)  # Repeating BUSY cannot starve A6.
+        self.query(d.STOP, 6, self.target)
+        saved = self.reply(d.STOP_RX)
+        self.assertEqual((saved.kind, saved.request), (d.SAVED, 4))
+        self.work.finish.assert_called_once()
 
     def test_real_worker_drain_and_sync(self):
         with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(1) as pool:
@@ -189,8 +305,8 @@ class JetsonTests(unittest.TestCase):
                 if not gate.wait(2):
                     raise TimeoutError()
                 (root / 'run').mkdir()
-                (root / 'run' / 'result').write_bytes(b'data')
-                (root / 'run' / 'metadata').write_text('{}')
+                work.write('run/result', b'data')
+                work.write('run/metadata', b'{}')
 
             self.assertTrue(work.admit(slow_job))
             self.assertFalse(work.admit(slow_job))
@@ -201,13 +317,142 @@ class JetsonTests(unittest.TestCase):
                 self.assertFalse(result.done())
                 gate.set()
                 result.result(3)
-                self.assertEqual(sync.call_count, 5)
+                self.assertEqual(sync.call_count, 7)  # both writers, both files again, three dirs
             with patch.object(os, 'fsync', side_effect=OSError('device')):
                 with self.assertRaises(OSError):
                     jetson.sync_tree(root)
             (root / 'link').symlink_to(root / 'run')
             with self.assertRaises(ValueError):
                 jetson.sync_tree(root)
+
+    def test_long_job_keeps_health_and_stop_available(self):
+        for stop_second in (4, 11):
+            with self.subTest(second=stop_second), tempfile.TemporaryDirectory() as tmp, \
+                    ThreadPoolExecutor(1) as pool:
+                self.start()
+                self.peer.final_ms = 15000
+                work = self.peer.work = jetson.Work(Path(tmp), pool)
+                gate = threading.Event()
+
+                def sample(at):
+                    work.update(at)
+                    # Advance virtual time after the independent sampler runs.
+                    # A sampler sharing the occupied job thread will time out.
+                    work.reading.result(2)
+                    work.update(at + 1)
+
+                def job():
+                    if not gate.wait(5):
+                        raise TimeoutError()
+                    work.write('result', b'observation')
+                    work.write('metadata', b'{}')
+
+                sample(0)
+                self.handshake()
+                self.assertTrue(work.admit(job))
+                try:
+                    for second in range(1, stop_second + 1):
+                        sample(second * 1000)
+                        self.now = second * 1000 + 2
+                        self.query(can.STATUS, 3 + second)
+                        report = d.HEALTH.unpack(self.reply().payload)
+                        self.assertEqual((report[2], report[-1]), (d.BUSY, 0))
+                        self.assertTrue(report[6] & d.CAPABLE)
+                    sent = self.now
+                    self.query(d.STOP, 4 + stop_second, self.target)
+                    self.assertEqual(self.reply(d.STOP_RX).kind, d.ACCEPT)
+                    self.assertLess(self.now - sent, d.SHORT_MS)
+                    self.assertTrue(work.closed)
+                    self.assertFalse(work.admit(job))
+                    self.assertIsNone(self.peer.tick(11999))
+                finally:
+                    gate.set()
+                self.now = 12000
+                self.peer.drain.result(2)
+                self.assertEqual(self.reply(d.STOP_RX).kind, d.SAVED)
+
+    def test_sampler_failure_still_withholds_permission(self):
+        with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(1) as pool:
+            work = self.peer.work = jetson.Work(Path(tmp), pool)
+            work.update(0)
+            work.reading.result(2)
+            work.update(1)
+            self.handshake()
+            with patch.object(jetson, 'storage', side_effect=OSError('media missing')):
+                work.update(1000)
+                self.assertIsNotNone(work.reading.exception(2))
+                work.update(1001)
+            self.now = 1002
+            self.query(can.STATUS, 4)
+            report = d.HEALTH.unpack(self.reply().payload)
+            self.assertEqual((report[2], report[-1]), (d.FAULT, 1))
+            self.query(d.STOP, 5, self.target)
+            self.assertFalse(work.closed)
+            work.close()
+
+    def test_original_writer_errors_latched_through_stop(self):
+        for failure in ('unchecked', 'flush', 'fsync', 'close'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp, \
+                    ThreadPoolExecutor(1) as pool:
+                self.start(True)
+                work = self.peer.work = jetson.Work(Path(tmp), pool)
+                work.update(0)
+                work.reading.result(2)
+                work.update(1)
+                self.handshake()
+                gate = threading.Event()
+                opened = Path.open
+                fsync = os.fsync
+                failed = []
+
+                def fail():
+                    failed.append(failure)
+                    raise OSError('original writer')
+
+                def open_file(path, mode):
+                    writer = opened(path, mode)
+                    if path.name == 'metadata':
+                        if failure == 'flush':
+                            writer.flush = fail
+                        elif failure == 'close':
+                            close = writer.close
+
+                            def close_and_fail():
+                                close()
+                                fail()
+                            writer.close = close_and_fail
+                    return writer
+
+                def sync(fd):
+                    if failure == 'fsync' and jetson.fcntl.fcntl(fd, jetson.fcntl.F_GETFL) & os.O_ACCMODE:
+                        fail()
+                    fsync(fd)
+
+                def job():
+                    if not gate.wait(5):
+                        raise TimeoutError()
+                    if failure == 'unchecked':
+                        (Path(tmp) / 'result').write_bytes(b'no checked writer')
+                        return
+                    work.write('result', b'data')
+                    try:
+                        with patch.object(Path, 'open', open_file), patch.object(os, 'fsync', sync):
+                            work.write('metadata', b'{}')
+                    except OSError:
+                        pass  # Even a caller swallowing a failed second write must not give A6.
+
+                self.assertTrue(work.admit(job))
+                try:
+                    self.query(d.STOP, 4, self.target)
+                    self.assertEqual(self.reply(d.STOP_RX).kind, d.ACCEPT)
+                finally:
+                    gate.set()
+                self.assertIsInstance(self.peer.drain.exception(2), OSError)
+                # close() can attempt a second flush on some Python builds.
+                self.assertEqual(set(failed), set() if failure == 'unchecked' else {failure})
+                error = self.reply(d.STOP_RX)
+                self.assertEqual((error.kind, error.request, error.payload), (can.ERROR, 4, bytes([11])))
+                self.assertFalse(self.calls)
 
     def test_worker_failure_and_stale_measurement(self):
         with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(1) as pool:
