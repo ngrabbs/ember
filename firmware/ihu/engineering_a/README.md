@@ -17,6 +17,12 @@ stay disabled on the STM32. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
 startup, boot demo, RX-only startup and flight options.
 
+Use the [integration test plan](../../../docs/interfaces/engineering-a/README.md)
+for the shared-bus scenarios, [trace analyzer](../../../docs/interfaces/engineering-a/trace.md)
+and [bench gates](../../../docs/interfaces/engineering-a/bench.md).
+`first_tx_ms` records observed completion of the first STOP frame. Only a
+synchronized start-of-frame capture can measure the D12 wire deadline.
+
 ## Build and check
 
 Use a clean checkout with Arm GNU embedded GCC and newlib-nano, Python 3,
