@@ -39,8 +39,13 @@ firmware in LINK_ACTIVE. With payload 0.8.0, IHU 0.34.0, and the updated
 ground software, `PAYLOAD_STATUS_QUERY` shows the selected detector profile
 on the **Payload** display.
 
-Check acceptance and completion in **Command History**. A timed-out result is
-unknown. For `PAYLOAD_FIRE_CHECK`, check the result, execution mode, and
+Check acceptance and completion in **Command History**. For `PING`, the
+initial wait is 10 s. If the outcome is `UNKNOWN`, check the completion
+message for a timeout or an IHU boot change. See
+[PING timing and boot changes](../../docs/architecture/operations/yamcs-commands.md#ping-timing-and-boot-changes).
+Yamcs does not retry automatically.
+
+For `PAYLOAD_FIRE_CHECK`, check the result, execution mode, and
 timestamp on **Payload**. `STATIC_STUB` identifies a stub response. Match
 capture GPS to the result’s check ID.
 
