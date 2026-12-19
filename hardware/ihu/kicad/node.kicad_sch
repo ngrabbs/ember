@@ -3,11 +3,11 @@
 	(generator "eeschema")
 	(generator_version "10.0")
 	(uuid "45268670-c7cc-4c04-8ec8-b570a55fbde5")
+	(paper "A4")
 	(title_block
 		(title "EMBER IHU   /   STM32G0B1 node")
 		(rev "Engineering A")
 	)
-	(paper "A4")
 	(lib_symbols
 		(symbol "Analog_Switch:MAX40200AUK"
 			(exclude_from_sim no)
@@ -1683,253 +1683,6 @@
 						)
 					)
 					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			)
-			(embedded_fonts no)
-		)
-		(symbol "Interface_CAN_LIN:SN65HVD230"
-			(pin_names
-				(offset 1.016)
-			)
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U"
-				(at -2.54 10.16 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify right)
-				)
-			)
-			(property "Value" "SN65HVD230"
-				(at -2.54 7.62 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-					(justify right)
-				)
-			)
-			(property "Footprint" "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
-				(at 0 -12.7 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" "http://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
-				(at -2.54 10.16 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" "CAN Bus Transceivers, 3.3V, 1Mbps, Low-Power capabilities, SOIC-8"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_keywords" "can transeiver ti low-power"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "ki_fp_filters" "SOIC*3.9x4.9mm*P1.27mm*"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "SN65HVD230_0_1"
-				(rectangle
-					(start -7.62 5.08)
-					(end 7.62 -7.62)
-					(stroke
-						(width 0.254)
-						(type default)
-					)
-					(fill
-						(type background)
-					)
-				)
-			)
-			(symbol "SN65HVD230_1_1"
-				(pin input line
-					(at -10.16 2.54 0)
-					(length 2.54)
-					(name "D"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "1"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 -10.16 90)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "2"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 7.62 270)
-					(length 2.54)
-					(name "VCC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "3"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at -10.16 0 0)
-					(length 2.54)
-					(name "R"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "4"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at -10.16 -2.54 0)
-					(length 2.54)
-					(name "Vref"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "5"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at 10.16 -2.54 180)
-					(length 2.54)
-					(name "CANL"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at 10.16 0 180)
-					(length 2.54)
-					(name "CANH"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at -10.16 -5.08 0)
-					(length 2.54)
-					(name "Rs"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "8"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -4141,6 +3894,251 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "Interface_CAN_LIN:TCAN337G"
+			(property "Reference" "U"
+				(at -10.16 8.89 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "TCAN337G"
+				(at 2.54 8.89 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 -12.7 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+						(italic yes)
+					)
+				)
+			)
+			(property "Datasheet" "http://www.ti.com/lit/ds/symlink/tcan337.pdf"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "High-Speed CAN Transceiver with CAN FD, 5Mbps, 3.3V supply, silent mode, fault output, SOT-23-8/SOIC-8"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "High-Speed CAN Transceiver"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_fp_filters" "*TSOT?23* *SOIC*3.9x4.9mm*P1.27mm*"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(embedded_fonts no)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(symbol "TCAN337G_0_1"
+				(rectangle
+					(start -10.16 7.62)
+					(end 10.16 -7.62)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+			)
+			(symbol "TCAN337G_1_1"
+				(pin input line
+					(at -12.7 5.08 0)
+					(length 2.54)
+					(name "TXD"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at 0 -10.16 90)
+					(length 2.54)
+					(name "GND"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at 0 10.16 270)
+					(length 2.54)
+					(name "VCC"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin tri_state line
+					(at -12.7 2.54 0)
+					(length 2.54)
+					(name "RXD"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin open_collector line
+					(at -12.7 -2.54 0)
+					(length 2.54)
+					(name "FAULT"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin bidirectional line
+					(at 12.7 -2.54 180)
+					(length 2.54)
+					(name "CANL"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin bidirectional line
+					(at 12.7 2.54 180)
+					(length 2.54)
+					(name "CANH"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at -12.7 -5.08 0)
+					(length 2.54)
+					(name "S"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+		)
 	)
 	(junction
 		(at 66.04 60.96)
@@ -4173,12 +4171,12 @@
 		(uuid "efbab6ec-32e2-40cf-a222-3626a12d5035")
 	)
 	(no_connect
-		(at 156.21 124.46)
-		(uuid "2e7089d2-5663-43e8-86c1-3add71481714")
+		(at 153.67 85.09)
+		(uuid "d8b41c3f-4ec3-4176-92a0-35a283833a2f")
 	)
 	(no_connect
-		(at 156.21 85.09)
-		(uuid "c6421e53-81b4-447b-8ee1-bd1d83c51a3a")
+		(at 153.67 124.46)
+		(uuid "c5e813dc-8699-4394-ae9b-7d3afea5b4ff")
 	)
 	(wire
 		(pts
@@ -4234,28 +4232,6 @@
 			(type default)
 		)
 		(uuid "09786c54-c14e-4be0-a903-597fd51b74e3")
-	)
-	(wire
-		(pts
-			(xy 135.89 80.01)
-			(xy 156.21 80.01)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0ba2c67d-da0c-455d-865a-806ac9ee89a6")
-	)
-	(wire
-		(pts
-			(xy 147.32 114.3)
-			(xy 166.37 114.3)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0fa962f9-fcd5-404b-97fb-ea35cbf6ad63")
 	)
 	(wire
 		(pts
@@ -4347,17 +4323,6 @@
 	)
 	(wire
 		(pts
-			(xy 187.96 85.09)
-			(xy 176.53 85.09)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "21dacae6-fba0-4d89-ab02-bf882bbf10b5")
-	)
-	(wire
-		(pts
 			(xy 147.32 114.3)
 			(xy 147.32 125.73)
 		)
@@ -4366,17 +4331,6 @@
 			(type default)
 		)
 		(uuid "2202e6e9-b044-4e35-88b9-46d3e3777498")
-	)
-	(wire
-		(pts
-			(xy 156.21 127)
-			(xy 156.21 133.35)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "24bb5d75-a123-4c89-85a0-ed31f82c917b")
 	)
 	(wire
 		(pts
@@ -4410,17 +4364,6 @@
 			(type default)
 		)
 		(uuid "2c120268-cbf5-4e15-afae-c8d7710abed7")
-	)
-	(wire
-		(pts
-			(xy 135.89 82.55)
-			(xy 156.21 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2c2e96bb-8020-4fe7-a84c-7f580854a9b7")
 	)
 	(wire
 		(pts
@@ -4567,17 +4510,6 @@
 	)
 	(wire
 		(pts
-			(xy 135.89 121.92)
-			(xy 156.21 121.92)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4c87a554-dd41-4d59-8439-81ea7920529c")
-	)
-	(wire
-		(pts
 			(xy 245.11 85.09)
 			(xy 254 85.09)
 		)
@@ -4611,17 +4543,6 @@
 	)
 	(wire
 		(pts
-			(xy 135.89 119.38)
-			(xy 156.21 119.38)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5745e8be-9acd-40ab-83bb-b280835bbeb0")
-	)
-	(wire
-		(pts
 			(xy 25.4 113.03)
 			(xy 44.45 113.03)
 		)
@@ -4652,28 +4573,6 @@
 			(type default)
 		)
 		(uuid "5b506e45-e2e5-46d8-8b0f-88bec3df6cd3")
-	)
-	(wire
-		(pts
-			(xy 187.96 121.92)
-			(xy 176.53 121.92)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "62a84769-ab1e-450e-a807-c2eed324241d")
-	)
-	(wire
-		(pts
-			(xy 156.21 87.63)
-			(xy 156.21 93.98)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "66c804b4-8c40-4706-8dbe-f5957b764144")
 	)
 	(wire
 		(pts
@@ -4718,17 +4617,6 @@
 			(type default)
 		)
 		(uuid "6d8acf23-2b8e-49ef-bd8d-cd7c59b6526d")
-	)
-	(wire
-		(pts
-			(xy 166.37 74.93)
-			(xy 147.32 74.93)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "70455aa0-aed6-4bed-a481-714d1753ac86")
 	)
 	(wire
 		(pts
@@ -4963,17 +4851,6 @@
 	)
 	(wire
 		(pts
-			(xy 187.96 124.46)
-			(xy 176.53 124.46)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a0f5d25b-ba62-40ed-811d-f1db2cd1783b")
-	)
-	(wire
-		(pts
 			(xy 100.33 82.55)
 			(xy 120.65 82.55)
 		)
@@ -5048,17 +4925,6 @@
 			(type default)
 		)
 		(uuid "b827e09b-46bc-4efa-9272-5d8da1b203df")
-	)
-	(wire
-		(pts
-			(xy 187.96 82.55)
-			(xy 176.53 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ba7174ca-c534-4626-a967-a8fa4c223b3d")
 	)
 	(wire
 		(pts
@@ -5385,6 +5251,258 @@
 		)
 		(uuid "c50f437a-d273-42a8-bf12-669b9a81672a")
 	)
+	(wire
+		(pts
+			(xy 166.37 71.12)
+			(xy 166.37 72.39)
+		)
+		(uuid "bc1c372e-2bff-418f-a865-c3a8eab5e1e8")
+	)
+	(wire
+		(pts
+			(xy 179.07 80.01)
+			(xy 182.88 80.01)
+		)
+		(uuid "a7b087a9-101c-405e-945d-88fec19e0be4")
+	)
+	(wire
+		(pts
+			(xy 182.88 80.01)
+			(xy 182.88 82.55)
+		)
+		(uuid "2ce43109-09c2-48c5-b4e9-7aeb7ba6f730")
+	)
+	(wire
+		(pts
+			(xy 182.88 82.55)
+			(xy 187.96 82.55)
+		)
+		(uuid "26dc11ce-58c1-4ea3-9639-e5eb12d9b32d")
+	)
+	(wire
+		(pts
+			(xy 179.07 85.09)
+			(xy 187.96 85.09)
+		)
+		(uuid "42a7660b-00cf-488d-815a-1f2cda587579")
+	)
+	(wire
+		(pts
+			(xy 166.37 110.49)
+			(xy 166.37 111.76)
+		)
+		(uuid "f11bbfa6-ccb1-425a-9ac1-24866572fc2a")
+	)
+	(wire
+		(pts
+			(xy 179.07 119.38)
+			(xy 182.88 119.38)
+		)
+		(uuid "676450c5-f614-42ba-a44e-fe39720cb695")
+	)
+	(wire
+		(pts
+			(xy 182.88 119.38)
+			(xy 182.88 121.92)
+		)
+		(uuid "9bb19fed-060b-4c09-ba53-c5a8f8df8cde")
+	)
+	(wire
+		(pts
+			(xy 182.88 121.92)
+			(xy 187.96 121.92)
+		)
+		(uuid "ac09b106-4279-40f6-b820-fecbda664286")
+	)
+	(wire
+		(pts
+			(xy 179.07 124.46)
+			(xy 187.96 124.46)
+		)
+		(uuid "470deaf7-0201-418d-ac02-97da43d749cf")
+	)
+	(wire
+		(pts
+			(xy 135.89 80.01)
+			(xy 148.59 80.01)
+		)
+		(uuid "33cba90e-d144-4909-96fb-f624aa0aea62")
+	)
+	(wire
+		(pts
+			(xy 148.59 80.01)
+			(xy 148.59 77.47)
+		)
+		(uuid "6a90c005-73fc-40fb-856a-f8f78a2a1968")
+	)
+	(wire
+		(pts
+			(xy 148.59 77.47)
+			(xy 153.67 77.47)
+		)
+		(uuid "232a7e5b-0650-48e5-9c9c-75ff4ed53c24")
+	)
+	(wire
+		(pts
+			(xy 135.89 82.55)
+			(xy 151.13 82.55)
+		)
+		(uuid "df885623-9bc1-454a-9076-2d0c9392c1dd")
+	)
+	(wire
+		(pts
+			(xy 151.13 82.55)
+			(xy 151.13 80.01)
+		)
+		(uuid "6397d814-6527-4db5-a041-85f20dc48a16")
+	)
+	(wire
+		(pts
+			(xy 151.13 80.01)
+			(xy 153.67 80.01)
+		)
+		(uuid "3ca396ff-9b0b-4038-b984-1b5c64b53923")
+	)
+	(wire
+		(pts
+			(xy 147.32 74.93)
+			(xy 154.94 74.93)
+		)
+		(uuid "6221df11-98e9-4552-a6a4-787c2706446b")
+	)
+	(wire
+		(pts
+			(xy 154.94 74.93)
+			(xy 154.94 71.12)
+		)
+		(uuid "d2d860c0-bdbb-4111-93a6-705d514073dc")
+	)
+	(wire
+		(pts
+			(xy 154.94 71.12)
+			(xy 166.37 71.12)
+		)
+		(uuid "4e47d16f-5ff3-4feb-b6a8-5f19662f960b")
+	)
+	(wire
+		(pts
+			(xy 153.67 87.63)
+			(xy 149.86 87.63)
+		)
+		(uuid "0da0a8e0-a43b-43bd-9c36-8cfa4e5a1510")
+	)
+	(wire
+		(pts
+			(xy 149.86 87.63)
+			(xy 149.86 92.71)
+		)
+		(uuid "757c55fe-18c2-4f35-ae61-849adb3123fa")
+	)
+	(wire
+		(pts
+			(xy 149.86 92.71)
+			(xy 156.21 92.71)
+		)
+		(uuid "6313ad2f-852f-45df-a0f2-4296b60850b0")
+	)
+	(wire
+		(pts
+			(xy 156.21 92.71)
+			(xy 156.21 93.98)
+		)
+		(uuid "911bb557-6678-47df-99c5-bd1b48eb8ce8")
+	)
+	(wire
+		(pts
+			(xy 135.89 119.38)
+			(xy 148.59 119.38)
+		)
+		(uuid "798df7d6-6354-4bd5-8cbe-53256434842b")
+	)
+	(wire
+		(pts
+			(xy 148.59 119.38)
+			(xy 148.59 116.84)
+		)
+		(uuid "cd5f7ab7-dd35-43dd-939b-9b59f1aa28d6")
+	)
+	(wire
+		(pts
+			(xy 148.59 116.84)
+			(xy 153.67 116.84)
+		)
+		(uuid "c87f1d13-c8ac-48db-87cb-3c2fda67c1e7")
+	)
+	(wire
+		(pts
+			(xy 135.89 121.92)
+			(xy 151.13 121.92)
+		)
+		(uuid "a6af5134-7a18-4a60-9c3d-e25496f4f016")
+	)
+	(wire
+		(pts
+			(xy 151.13 121.92)
+			(xy 151.13 119.38)
+		)
+		(uuid "77235c8a-a729-431b-9c4a-16cd7698d862")
+	)
+	(wire
+		(pts
+			(xy 151.13 119.38)
+			(xy 153.67 119.38)
+		)
+		(uuid "bc0a3c2d-3f75-474b-adae-33af26242563")
+	)
+	(wire
+		(pts
+			(xy 147.32 114.3)
+			(xy 154.94 114.3)
+		)
+		(uuid "39d37dbc-e522-4bf7-a462-9f3fd0104c3f")
+	)
+	(wire
+		(pts
+			(xy 154.94 114.3)
+			(xy 154.94 110.49)
+		)
+		(uuid "a79d9af0-111d-468b-a7ef-e67f78bf3a6d")
+	)
+	(wire
+		(pts
+			(xy 154.94 110.49)
+			(xy 166.37 110.49)
+		)
+		(uuid "c5865bfc-2cb1-432e-bd96-6212bf3df524")
+	)
+	(wire
+		(pts
+			(xy 153.67 127)
+			(xy 149.86 127)
+		)
+		(uuid "ff8a36cc-536f-49fc-a844-45d4ed151563")
+	)
+	(wire
+		(pts
+			(xy 149.86 127)
+			(xy 149.86 132.08)
+		)
+		(uuid "5fc7b12a-ec97-4f69-9f5e-b4e9901cb9b1")
+	)
+	(wire
+		(pts
+			(xy 149.86 132.08)
+			(xy 156.21 132.08)
+		)
+		(uuid "f8c63b3f-8de4-4658-9cfb-6b2e2994ee5b")
+	)
+	(wire
+		(pts
+			(xy 156.21 132.08)
+			(xy 156.21 133.35)
+		)
+		(uuid "7d24f10b-8476-4fa0-906b-ceedc8386228")
+	)
 	(text "Microcontroller"
 		(at 18.034 56.896 0)
 		(effects
@@ -5491,6 +5609,83 @@
 			(justify left)
 		)
 		(uuid "f89dbbec-ce56-4b00-8e0a-add4eccf4676")
+	)
+	(text "MCU alternate functions"
+		(at 89 155 0)
+		(effects
+			(font
+				(size 1.6 1.6)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "5288a6ac-9604-4d29-b505-a92d0163caf3")
+	)
+	(text "7 / 8     UART4 TX / RX"
+		(at 89 160.08 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "99157717-5f89-48b5-8f0a-8447d2eb603e")
+	)
+	(text "9 / 10    UART2 TX / RX"
+		(at 89 165.16 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "4183598b-1eae-4995-a033-6c5955350b31")
+	)
+	(text "11-14     SPI1 NSS / SCK / MISO / MOSI"
+		(at 89 170.24 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "f5537a98-270e-46fc-82af-bc233a2ccb74")
+	)
+	(text "24 / 25   SWDIO / SWCLK"
+		(at 89 175.32 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "e68f03a5-48d4-4e37-8ac1-44c34acdfd34")
+	)
+	(text "28 / 29   UART5 RX / TX"
+		(at 89 180.4 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "9fb5fed5-3c78-466f-9a96-c978cf921f19")
+	)
+	(text "30 / 31   UART1 TX / RX"
+		(at 89 185.48 0)
+		(effects
+			(font
+				(size 1.4 1.4)
+				(thickness 0.1588)
+			)
+			(justify left)
+		)
+		(uuid "c818940d-e9ec-4484-9d3f-5ac7871f57a5")
 	)
 	(label "Pin_7"
 		(at 120.65 80.01 180)
@@ -7176,7 +7371,7 @@
 				)
 			)
 		)
-		(property "Description" "STM32G0C1 GP variant, 512KB flash; PC6 intentionally unused"
+		(property "Description" "STM32G0B1, 512 KB flash, LQFP-32, N pinout"
 			(at 72.39 100.33 0)
 			(hide yes)
 			(show_name no)
@@ -8164,7 +8359,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Interface_CAN_LIN:SN65HVD230")
+		(lib_id "Interface_CAN_LIN:TCAN337G")
 		(at 166.37 121.92 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -8174,7 +8369,7 @@
 		(fields_autoplaced)
 		(uuid "7f6a8143-206e-4caa-8946-3625c2fc322c")
 		(property "Reference" "U8"
-			(at 168.5133 111.76 0)
+			(at 156.21 113.03 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -8185,7 +8380,7 @@
 			)
 		)
 		(property "Value" "TCAN337GDR"
-			(at 168.5133 114.3 0)
+			(at 168.91 113.03 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -8206,7 +8401,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tcan337g.pdf"
 			(at 163.83 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -8217,7 +8412,7 @@
 				)
 			)
 		)
-		(property "Description" "CAN Bus Transceivers, 3.3V, 1Mbps, Low-Power capabilities, SOIC-8"
+		(property "Description" "3.3 V CAN transceiver with silent input and open-drain fault output, SOIC-8"
 			(at 166.37 121.92 0)
 			(hide yes)
 			(show_name no)
@@ -9080,7 +9275,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Interface_CAN_LIN:SN65HVD230")
+		(lib_id "Interface_CAN_LIN:TCAN337G")
 		(at 166.37 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
@@ -9090,7 +9285,7 @@
 		(fields_autoplaced)
 		(uuid "b7f19b4d-a4f0-4f68-9feb-b17f0fb7e430")
 		(property "Reference" "U7"
-			(at 168.5133 72.39 0)
+			(at 156.21 73.66 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -9101,7 +9296,7 @@
 			)
 		)
 		(property "Value" "TCAN337GDR"
-			(at 168.5133 74.93 0)
+			(at 168.91 73.66 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -9122,7 +9317,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/sn65hvd230.pdf"
+		(property "Datasheet" "https://www.ti.com/lit/ds/symlink/tcan337g.pdf"
 			(at 163.83 72.39 0)
 			(hide yes)
 			(show_name no)
@@ -9133,7 +9328,7 @@
 				)
 			)
 		)
-		(property "Description" "CAN Bus Transceivers, 3.3V, 1Mbps, Low-Power capabilities, SOIC-8"
+		(property "Description" "3.3 V CAN transceiver with silent input and open-drain fault output, SOIC-8"
 			(at 166.37 82.55 0)
 			(hide yes)
 			(show_name no)
@@ -10406,82 +10601,5 @@
 			(type none)
 		)
 		(uuid "e8c73bc6-3654-4d2e-a4b3-7f084c82f85f")
-	)
-	(text "MCU alternate functions"
-		(at 89 155.0 0)
-		(effects
-			(font
-				(size 1.6 1.6)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "5288a6ac-9604-4d29-b505-a92d0163caf3")
-	)
-	(text "7 / 8     UART4 TX / RX"
-		(at 89 160.08 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "99157717-5f89-48b5-8f0a-8447d2eb603e")
-	)
-	(text "9 / 10    UART2 TX / RX"
-		(at 89 165.16 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "4183598b-1eae-4995-a033-6c5955350b31")
-	)
-	(text "11-14     SPI1 NSS / SCK / MISO / MOSI"
-		(at 89 170.24 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "f5537a98-270e-46fc-82af-bc233a2ccb74")
-	)
-	(text "24 / 25   SWDIO / SWCLK"
-		(at 89 175.32 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "e68f03a5-48d4-4e37-8ac1-44c34acdfd34")
-	)
-	(text "28 / 29   UART5 RX / TX"
-		(at 89 180.4 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "9fb5fed5-3c78-466f-9a96-c978cf921f19")
-	)
-	(text "30 / 31   UART1 TX / RX"
-		(at 89 185.48 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(thickness 0.1588)
-			)
-			(justify left)
-		)
-		(uuid "c818940d-e9ec-4484-9d3f-5ac7871f57a5")
 	)
 )

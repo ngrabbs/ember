@@ -4,9 +4,19 @@ Open [stm32g0b1-dev-board.kicad_pro](stm32g0b1-dev-board.kicad_pro) in KiCad 10.
 
 ## Assembly decisions
 
+**First stack power-up — fit JP3 only. Leave JP4, JP1 and JP2 open.** The dual-node marking on the PCB describes the final assembly. Change the insulated wire links only with power removed and the rails discharged. These are two-hole solder links, supplied open. Isolate alternate feeds, including programmer power. Check link continuity, current and regulator temperature on a current-limited supply before stack use.
+
+| Stage | JP3 (A) | JP4 (B) | Required behavior on CAN A |
+|---|---|---|---|
+| First stack start | Fitted | Open | Verify B's rail is off. A starts silent, checks its provisioned UID and enters SAFE. Use a separate active peer for acknowledgements. |
+| B qualification off the live stack | Open | Fitted | Provision B as monitor. Verify FDCAN1 bus monitoring and recessive TXD at J4.7 during cold start, reset, loss of A and attempted transmissions. Require no frames, acknowledgements or dominant error flags from B. |
+| Dual-node stack after B passes | Fitted | Fitted | A alone commands. B listens only. Compare J8.7 (A) and J4.7 (B) with the bus trace. A missing or mismatched role must leave the node silent. |
+
+Neither a timeout nor opening JP3 promotes B. For manual replacement, power down, isolate A and check for backfeed and a passive bus. Retire A's authorization before explicitly provisioning B as the sole primary. Discard prior commands and permissions and establish fresh peer sessions. Follow the electrical ICD D04 transfer procedure.
+
+- **CAN transceivers.** U7/U8 on A and U3/U4 on B use [TCAN337GDR](https://www.ti.com/lit/ds/symlink/tcan337g.pdf#page=4). Pin 5 is the unused open-drain FAULT output. Pin 8 is S, high for silent mode, with an internal pull-down. Leave R49/R50 and R46/R47 unpopulated. Neither MCU drives S. Firmware must enforce silence before enabling the CAN controller.
+- **Termination.** Keep JP1/R43 and JP2/R44 open on this intermediate board. Terminate CAN A at the radio and the far end only. Use the EPS plug initially, then replace it with carrier R53 when the extension is installed and checked. Keep CAN B inactive with both FDCAN2 transmit lines recessive.
 - Use two Samtec ESQ-126-39-G-D headers with sockets facing up and tails below. H1 is the inner connector. H2 runs along the short board edge. Check the square pad and pin 1 marks before soldering. PCB top-face spacing is 17.40 mm on each side of the IHU. Establish actual standoff dimensions with the seated boards.
-- Fit insulated wire straps across **JP3 for node A and JP4 for node B** for a dual-node assembly. Both are two-hole solder links. A bare PCB has open links. The upstream test-point footprints do not include headers or shunts. Do not apply a second feed through a programmer. Confirm link state, regulator current, dissipation and startup on a current-limited bench supply before stack use.
-- JP1/R43 and JP2/R44 provide optional CAN A and CAN B termination. Leave links open unless this PCB is an electrical endpoint. Confirm end-to-end bus topology with the actual payload harness. The two node processors and two transceivers per bus retain their upstream connections. Firmware must use distinct node identities.
 - PTH prototype area consists of 44 independent strips, each six holes across on both faces. No strip is a supply rail. The old LibreCube output selector matrix R1–R42 and stack UART breakout J1 are absent. The node breakout, programmer and status circuits remain available.
 
 ## Stack connections
@@ -25,9 +35,11 @@ The [contact comparison](verified-contacts.csv) uses physical pad numbers. NC de
 
 The local library reuses EPS footprints and references the [shared Samtec STEP model](../../comms/kicad/lib/3dmodels/ESQ-126-39-G-D.step). Keep the hardware tree intact for 3D export. The H1 and H2 centers are (137.4275, 52.6400) and (137.4275, 47.5600) at +90°. All four plated holes follow the transceiver pattern. Confirm screw-head clearance, edge seating and solder access on actual parts.
 
-## Verification on 18 December 2026
+## Verification on 19 December 2026
 
-KiCad 10.0.0 reported zero ERC errors and warnings, zero PCB DRC findings after zone refill, zero unconnected items and zero schematic parity findings. All 104 contacts were checked against the intended XY and net mapping. A comparison with the initial working copy found unchanged net names at retained node pins. The four-way junction check was raised to error. No DRC rule was relaxed. The inherited local A4 layout and component fields remain a development drawing. Review part sourcing, physical interfaces, termination, power-up and firmware before hardware release.
+KiCad 10.0.0 reported zero ERC errors or warnings, zero PCB DRC findings both as saved and after zone refill, zero unconnected items and zero schematic parity findings. All 382 named pin assignments agree between the schematic and board. Compared with `c7169ca`, only the generated names for FAULT and S changed, affecting 12 pin entries. The 104 header positions and their net assignments are unchanged. No copper geometry or rule settings changed.
+
+The rendered root sheet and both node instances were checked for the first-power note, transceiver pin labels and connections. The inherited A4 layout and component fields remain development drawings. Review sourcing, physical fit, termination, power-up and firmware behavior before hardware release. Bench qualification remains open.
 
 ## Provenance
 
