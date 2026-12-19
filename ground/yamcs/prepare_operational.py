@@ -37,6 +37,44 @@ UHF_COMMANDS = (
 )
 
 
+def operational_config(text, legacy_history=()):
+    """Update the starter's instances list and remove only complete timeline blocks."""
+    begin = '# BEGIN grabbs-ground timeline default'
+    end = '# END grabbs-ground timeline default'
+    retired = {'  - ' + name for name in (*LEGACY, 'ember-bench', 'grabbs-ground')}
+    output = []
+    in_block = in_instances = found_ember = False
+    for line in text.splitlines(keepends=True):
+        token = line.rstrip()
+        if token in (begin, end):
+            if token != (end if in_block else begin):
+                raise ValueError('Unpaired grabbs-ground timeline markers')
+            in_block = token == begin
+            continue
+        if in_block:
+            continue
+
+        # The upstream starter uses a top-level list with two-space indentation.
+        if token and not token.startswith((' ', '\t', '#')):
+            in_instances = token.split('#', 1)[0].rstrip() == 'instances:'
+        if in_instances and token in retired:
+            continue
+        if in_instances and token == '  - ember':
+            if found_ember:
+                raise ValueError('Duplicate ember instance')
+            found_ember = True
+            output.append('  - ember\n')
+            # Preserve the existing order when multiple history instances are requested.
+            output.extend(f'  - {name}\n' for name in reversed(legacy_history))
+            output.append('  - ember-bench\n')
+        else:
+            output.append(line)
+    if in_block:
+        raise ValueError('Missing grabbs-ground timeline end')
+    if not found_ember:
+        raise ValueError('Missing ember instance')
+    return ''.join(output)
+
 
 def prepare(runtime, legacy_history=()):
     config = runtime / 'src/main/yamcs/etc'
@@ -83,13 +121,7 @@ def prepare(runtime, legacy_history=()):
 '''
     bench += '\nmdb:\n  - type: xtce\n    args:\n      file: mdb/ember-bench.xml\n'+tc_tail('/ember/(' + '|'.join(PAYLOAD_COMMANDS) + ')')
     bench=bench.replace('displayBucket: ember_displays','displayBucket: ember_bench_displays')
-    current = main.read_text()
-    # Remove live transport instances and upstream demo from the default server.
-    # Their instance definitions and persistent databases are retained untouched.
-    for name in (*LEGACY,'ember-bench'):
-        current = re.sub(r'^  - '+re.escape(name)+r'\s*\n', '', current, flags=re.M)
-    if '  - ember\n' not in current: raise ValueError('Missing ember instance')
-    current=current.replace('  - ember\n','  - ember\n  - ember-bench\n',1)
+    current = operational_config(main.read_text(), legacy_history)
     backup = runtime / '.unified-backups' / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     backup.mkdir(parents=True, mode=0o700)
     for file in (main, instance, *(config/('yamcs.'+name+'.yaml') for name in (*LEGACY,'ember-bench'))):
@@ -131,7 +163,6 @@ def prepare(runtime, legacy_history=()):
         history = history[:begin]+'\ndataLinks: []\n'+history[end:]
         history = re.sub(r'\n  tc:.*?(?=\n\S|\Z)', '\n  tc:\n    - name: tc_history_unrouted\n      processor: realtime\n      tcPatterns: ["(?!)"]\n', history, flags=re.S)
         old.write_text(history)
-        current = current.replace('  - ember\n','  - ember\n  - '+name+'\n',1)
     main.write_text(current)
     (runtime/'.operational-consolidated').write_text('ember\nember-bench\n')
     print('Prepared ember radio reception and ember-bench serial telemetry/commands.')

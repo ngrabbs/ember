@@ -11,6 +11,7 @@ This layer preserves the installed Yamcs runtime, MDB and archive volumes.
 | Connection | Open Yamcs | SSH |
 |---|---|---|
 | Existing lab Ethernet | `http://192.168.1.251:8090` | `ngrabbs@192.168.1.251` |
+| Tailscale VPN | `http://ember-ground.tailf447da.ts.net:8090` | `ngrabbs@100.74.23.2` |
 | Wi-Fi `EMBER-Ground` | `http://192.168.50.1:8090` | `ngrabbs@192.168.50.1` |
 
 The hotspot password is stored privately on the deployed Pi at
@@ -24,6 +25,76 @@ USB bridge starts only for the registered console. See the
 
 Use the [demo checklist](../DEMO.md) to connect, select a receiver, and
 verify a packet.
+
+## Yamcs over LAN and Tailscale
+
+Docker publishes HTTP on `0.0.0.0:8090` by default on this Pi. The installer
+sets `EMBER_HTTP_BIND=0.0.0.0` in Yamcs's `.env` to match the boot service.
+Authorized Tailscale peers connect directly to `100.74.23.2:8090` or the
+hostname above. If you set `EMBER_HTTP_PORT`, use that host port in the
+URLs, Serve checks and HTTP clients below. The container still uses TCP 8090.
+
+A Tailscale Serve rule on 8090 competes with Docker's binding. This caused
+the November 22 outage after reboot. Docker subsequently ran a healthy
+Yamcs container with an empty network attachment and inaccessible HTTP.
+The installer checks the deployed `ground/yamcs` directory before changing
+the Pi. At boot the starter checks from the same working directory as
+`docker compose up`. Both use `docker compose config --format json` to
+resolve the published port with the active overlays, `.env` and process
+overrides. A shell-only override does not persist into a systemd restart.
+
+With no Tailscale CLI, the check is skipped. With the CLI installed, a
+conflict or an unreadable Compose or Serve configuration stops the attempt.
+Each command has a 10 s timeout. The starter retries after 10 s. The
+installer exits before writing changes. To diagnose a failure, run the
+following from the deployed Yamcs directory as the starter service user.
+
+```sh
+docker compose config --quiet
+python3 /opt/ember-ground/check_http_port.py
+journalctl -u ember-ground-starter -n 30 --no-pager
+```
+
+If Serve status is unavailable, check `tailscaled` and the service user's
+access to `tailscale serve status --json`. Keep the output private.
+The guard covers installation and systemd startup. Docker can restart an
+existing container independently, so verify external access after reboot.
+
+If a TCP forward conflicts with Yamcs, back up the Serve configuration
+privately before removing that rule. The example uses port 8090.
+
+```sh
+umask 077
+tailscale serve status --json > ~/tailscale-serve-before-yamcs.json &&
+  sudo tailscale serve --tcp=8090 off
+```
+
+To recover an existing container after correcting the rule and `.env`,
+run from the deployed `ground/yamcs` directory:
+
+```sh
+python3 /opt/ember-ground/check_http_port.py &&
+  docker compose up -d --no-deps --force-recreate yamcs
+docker port ember-ground-starter-yamcs-1
+curl -fsS http://192.168.1.251:8090/api/instances
+```
+
+After a reboot, repeat the HTTP check from the LAN and from a second
+Tailscale peer using `http://100.74.23.2:8090/api/instances`. Expect exactly
+`ember` and `ember-bench`, both `RUNNING`, and a published HTTP port in
+`docker port`. A healthy container alone does not verify external access.
+
+## Local regression tests
+
+Run from the repository root with Python 3. The port integration test uses
+Docker Compose to render the Pi configuration locally. It skips if neither
+`docker` nor `docker-compose` is installed. The tests simulate Tailscale
+responses and use disposable Yamcs files. They never start containers.
+
+```sh
+python3 -m unittest discover -s ground/pi -v
+python3 -m unittest discover -s ground/yamcs -v
+```
 
 ## What runs automatically
 
