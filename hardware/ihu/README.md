@@ -1,5 +1,9 @@
 # Internal Housekeeping Unit Hardware
 
+## Current engineering board
+
+Use the [EMBER dual STM32G0B1 IHU](kicad/README.md) for the four-board mechanical study and KiCad work. The following RP2040 architecture and firmware notes describe the earlier baseline.
+
 ## Purpose
 
 This directory tracks internal housekeeping unit architecture, board interfaces, and
