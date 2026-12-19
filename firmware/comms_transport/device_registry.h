@@ -6,6 +6,9 @@
 #define DR_VERSION 1
 #define DR_TIMEOUT_MS 1000u
 #define DR_STALE_MS 30000u
+#define DR_EPS_NODE 1
+#define DR_EPS_REQUEST_ID 0x6a0
+#define DR_EPS_REPLY_ID 0x6a1
 #define DR_COMMS_NODE 2
 #define DR_COMMS_INDEX 2
 #define DR_LTE_NODE 3
@@ -23,7 +26,11 @@ static const struct dr_definition {
     uint16_t request_id,reply_id;
 } dr_devices[DR_COUNT]={
     {"EPS",DR_I2C,0,0x68,false,0,0},
-    {"EPS_NEXT",DR_CAN,1,0,true,0,0},
+#ifdef IHU_ENGINEERING_A
+    {"EPS_REV_B",DR_CAN,DR_EPS_NODE,0,false,DR_EPS_REQUEST_ID,DR_EPS_REPLY_ID},
+#else
+    {"EPS_NEXT",DR_CAN,DR_EPS_NODE,0,true,0,0},
+#endif
     {"COMMS",DR_CAN,DR_COMMS_NODE,0,false,CF_IHU_ID,CF_COMMS_ID},
     {"LTE",DR_CAN,DR_LTE_NODE,0,false,CF_LTE_REQUEST_ID,CF_LTE_REPLY_ID},
     {"PAYLOAD",DR_CAN,DR_PAYLOAD_NODE,0,false,CF_PAYLOAD_REQUEST_ID,CF_PAYLOAD_REPLY_ID}

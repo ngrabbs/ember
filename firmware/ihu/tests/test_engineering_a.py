@@ -28,7 +28,8 @@ class EngineeringATests(unittest.TestCase):
         self.next = self.register / '42/2'
         self.common = ('--register', self.register, '--assembly', '42')
         self.cc = ['cc', '-std=c11', '-Wall', '-Wextra', '-I' + str(EA),
-                   '-I' + str(IHU.parent / 'comms_transport'), str(EA / 'authority.c'), str(EA / 'traffic.c')]
+                   '-I' + str(IHU.parent / 'comms_transport'), str(EA / 'authority.c'), str(EA / 'traffic.c'),
+                   str(EA / 'eps_health.c')]
 
     def cli(self, *args, ok=True):
         result = subprocess.run([sys.executable, EA / 'provision.py', *args],

@@ -100,7 +100,7 @@ bool ea_primary(const ea_node *n)
 
 static bool inventory_peer(uint8_t peer)
 {
-    return peer == 1 || peer == DR_COMMS_NODE || peer == DR_PAYLOAD_NODE;
+    return peer == DR_EPS_NODE || peer == DR_COMMS_NODE || peer == DR_PAYLOAD_NODE;
 }
 
 /* Prepare a candidate. The scheduler commits it only on idle admission. */

@@ -14,8 +14,9 @@ from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_R0, UC_AR
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engineering_a'))
 from provision import Assignment, uid
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'payload'))
-from protocol import Packet, fragments
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from firmware.payload.protocol import Packet, fragments
+from firmware.eps.bench import BenchEPS, health
 
 # STM32G0B1 register offsets and masks from the pinned CMSIS device header.
 GPIOA, GPIOB = 0x50000000, 0x50000400
@@ -313,67 +314,108 @@ def check_traffic(image, symbols, pair):
             board.call('ea_poll', t)
         assert report(board)['boot'] == boot and not report(board)['fresh']
 
-    for arrival, sampled in [(2249, 2249), (2250, 2250), (2250, 2249)]:
+        packet = request(board, at + 1250, 0x18, 6)
+        assert not packet.payload
+        identity = struct.pack('>BBBB20sII', 1, 2, 3, 0, bytes(range(20)), boot, 100)
+        for i, f in enumerate(fragments(Packet(0x19, boot, packet.origin, packet.request, identity))):
+            t = at + 1270 + 2 * i
+            incoming(board, F0, RX0, 0x6a1, f, t)
+            board.call('ea_poll', t)
+        assert not report(board)['fresh'] and not report(board)['sample']
+
+    # Drive the linked HAL from the offline peer using the actual transmit
+    # elements. No manually injected discovery, identity or health bodies.
+    board, peer = primary(), BenchEPS()
+    pending = {}
+    outgoing = []
+    board.put(TXBTO, 1)
+    for start, length in ((750, 4), (1000, 40), (2000, 65), (3000, 100)):
+        for t in range(start, start + length):
+            if t in pending:
+                route, data = pending.pop(t)
+                incoming(board, F0, RX0, route, data, t)
+            board.put(TXBAR, 0)
+            board.call('ea_poll', t)
+            if board.get(TXBAR):
+                route = board.get(TX) >> 18
+                size = board.get(TX + 4) >> 16 & 15
+                data = bytes(board.cpu.mem_read(TX + 8, size))
+                outgoing.append((route, data))
+                for arrival, reply_id, frame in peer.feed(route, data, t):
+                    assert arrival not in pending
+                    pending[arrival] = reply_id, frame
+        assert not pending
+        assert report(board)['fresh'] == (start == 3000)
+    assert [i for i, _ in outgoing] == [0x700] + [0x6a0] * 19
+    assert report(board)['sample'] == 3 and report(board)['complete'] == 3
+    # ea_report.eps follows the existing 407-byte snapshot, word aligned.
+    dest = 0x20019800
+    assert board.call('d08_convert', dest, arg0=0x20019000 + 408)
+    assert struct.unpack('<6i', board.cpu.mem_read(dest, 24)) == (
+        9894, 7769, 7696, 44424, -44424, 25850)
+    print('PASS D08 linked HAL discovery, identity, 7 + 30 frames and Rev B conversion')
+
+    for arrival, sampled in [(3249, 3249), (3250, 3250), (3250, 3249)]:
         board = primary()
         handshake(board, 750, 42)
-        p = request(board, 2000, 0xa0, 7)
+        p = request(board, 3000, 0xa0, 7)
         assert p.payload == (42).to_bytes(4, 'big')
-        frames = list(fragments(Packet(0xa1, 42, p.origin, p.request, bytes(96))))
+        frames = list(fragments(Packet(0xa1, 42, p.origin, p.request, health(1, 3000))))
         assert len(frames) == 30
         for i, f in enumerate(frames[:-1]):
-            t = 2191 + 2 * i
+            t = 3191 + 2 * i
             incoming(board, F0, RX0, 0x6a1, f, t)
             board.call('ea_poll', t)
         incoming(board, F0, RX0, 0x6a1, frames[-1], arrival)
         board.call('ea_poll', sampled, live_ms=arrival)
         stats = report(board)
-        assert stats['fresh'] == (arrival < 2250)
-        assert stats['stamp'] == (2249 if arrival < 2250 else 0)
-        assert stats['missed'] == (arrival >= 2250)
-        if arrival < 2250:
+        assert stats['fresh'] == (arrival < 3250)
+        assert stats['stamp'] == (3249 if arrival < 3250 else 0)
+        assert stats['missed'] == (arrival >= 3250)
+        if arrival < 3250:
             # A changed boot cannot authorize itself. Its matching error
             # does not refresh the old report or keep the old session live.
-            p = request(board, 3000, 0xa0, 7)
+            p = request(board, 4000, 0xa0, 7)
             for i, f in enumerate(fragments(Packet(0x7f, 43, p.origin, p.request, bytes([3])))):
-                t = 3030 + 2 * i
+                t = 4030 + 2 * i
                 incoming(board, F0, RX0, 0x6a1, f, t)
                 board.call('ea_poll', t)
-            board.call('ea_poll', 3250)
+            board.call('ea_poll', 4250)
             stats = report(board)
-            assert stats['stamp'] == 2249 and not stats['fresh'] and not stats['boot']
+            assert stats['stamp'] == 3249 and not stats['fresh'] and not stats['boot']
             board.put(TXBAR, 0)
-            board.call('ea_poll', 4000)
+            board.call('ea_poll', 5000)
             assert not board.get(TXBAR)
-            assert board.call('ea_send_probe', 1, 4010)
-            handshake(board, 4750, 43)
+            assert board.call('ea_send_probe', 1, 5010)
+            handshake(board, 5750, 43)
 
     for result in ('cancelled', 'late', 'wedged', 'unverified'):
         board = primary()
         handshake(board, 750, 42)
-        board.call('ea_poll', 2000)
+        board.call('ea_poll', 3000)
         board.put(TXBRP, 1)
         board.put(TXBTO, 0)
         board.put(TXBAR, 0)
-        board.call('ea_poll', 2049)
+        board.call('ea_poll', 3049)
         assert not board.get(TXBCR)
-        board.call('ea_poll', 2050)
+        board.call('ea_poll', 3050)
         assert board.get(TXBCR) == 1 and not board.get(TXBAR)
         if result != 'wedged':
             board.put(TXBRP, 0)
             board.put(TXBCF, int(result == 'cancelled'))
             board.put(TXBTO, int(result == 'late'))
-        board.call('ea_poll', 2052 if result == 'wedged' else 2051)
+        board.call('ea_poll', 3052 if result == 'wedged' else 3051)
         if result in ('wedged', 'unverified'):
             board.assert_silent()
         else:
             stats = report(board)
-            assert stats['missed'] == 1 and stats['sent'] == 6 + (result == 'late')
+            assert stats['missed'] == 1 and stats['sent'] == 12 + (result == 'late')
             assert not board.get(TXBAR)
             # Model successful completions for the next, independent poll.
             board.put(TXBCF, 0)
             board.put(TXBTO, 1)
-            p = request(board, 3000, 0xa0, 7)
-            assert p.request == 3  # no replay of request 2
+            p = request(board, 4000, 0xa0, 7)
+            assert p.request == 4  # no replay of request 3
     print('PASS live TIM2 deadlines, session suspension, re-probe and verified TX cancellation')
     print('PASS D12 idle admission, STOP filter, IRQ, discovery completion and EPS deadline')
 
