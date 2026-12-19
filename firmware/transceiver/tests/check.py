@@ -1,5 +1,6 @@
 """Host fault injection and ordered-PCB pin-map checks; no hardware access."""
 import json
+import re
 import pathlib
 import subprocess
 import tempfile
@@ -34,11 +35,23 @@ static uint8_t regs[2][128];
 static bool bad_id, bad_dlc, extended_frame, remote_frame;
 #define i2c0 0
 static int levels[30], directions[30], initialized[30], call, fail_at;
+#if TRANSCEIVER_ENGINEERING_A
+static uint8_t clock_regs[256], addr, corrupt_enable;
+static uint64_t sim_us;
+static unsigned wire_count, enables;
+static unsigned bad_pin, fail_fragment;
+static uint8_t tx_status;
+static bool gpio_get(unsigned pin) {return (levels[pin]==1) != (pin==bad_pin);}
+#else
 static uint8_t readback = 255;
+#endif
 static jmp_buf done;
 static void gpio_init(unsigned p) {initialized[p]=1; levels[p]=-1;}
 static void gpio_put(unsigned p, bool v) {assert(initialized[p]);
  if(data_test_active) {assert(p!=10 || !v); assert(p!=11 || !v); if(p==16 && v) ++data_high_count;}
+#if TRANSCEIVER_ENGINEERING_A
+ assert(((p!=10 && p!=16)||!v) && (p!=3||v));
+#endif
  levels[p]=v;
  if((p==8||p==9)&&!v) {unsigned k=p==8?0:1;regs[k][14]=128;regs[k][15]=135;}
 }
@@ -47,11 +60,33 @@ static void gpio_set_function(unsigned p, int v) {assert(((p==20||p==21)&&v==3)|
 static void i2c_init(int i, int hz) {assert(i==0&&hz==100000);}
 static int i2c_write_timeout_us(int i,int a,const uint8_t *b,int n,bool hold,int t) {
  assert(i==0&&a==0x60&&t==2000); ++call;
+#if TRANSCEIVER_ENGINEERING_A
+ assert((n==1 && hold)||(n==2 && !hold));
+ addr=b[0];
+ if(n==2 && call!=fail_at) {
+  if(addr==3) {
+   assert(b[1]==255 || b[1]==253);
+   if(b[1]==253) {
+    assert(!levels[10] && !levels[16] && clock_regs[16]==128 && clock_regs[17]==0x4d);
+    assert(!(clock_regs[0]&0xa8));
+    ++enables;
+   }
+  }
+  clock_regs[addr]=b[1];
+ }
+#else
  assert((n==2&&b[0]==3&&b[1]==255&&!hold)||(n==1&&b[0]==3&&hold));
+#endif
  return call==fail_at?-1:n;
 }
 static int i2c_read_timeout_us(int i,int a,uint8_t*b,int n,bool hold,int t) {
- assert(i==0&&a==0x60&&n==1&&!hold&&t==2000); ++call; *b=readback;
+ assert(i==0&&a==0x60&&n==1&&!hold&&t==2000); ++call;
+#if TRANSCEIVER_ENGINEERING_A
+ *b=clock_regs[addr];
+ if(addr==3 && *b==corrupt_enable)*b=0;
+#else
+ *b=readback;
+#endif
  return call==fail_at?-1:n;
 }
 static void spi_init(int i,int hz) {assert(i==0&&hz==1000000);}
@@ -62,7 +97,13 @@ static int spi_write_read_blocking(int i,const uint8_t *tx,uint8_t *rx,int n) {
  assert((levels[14]==0&&levels[15]==1)||(levels[15]==0&&levels[14]==1));
  assert(levels[3]==1&&levels[10]==0);
  if(levels[2]==0) assert((regs[0][14]&0xe0)==0x60||(regs[0][14]&0xe0)==0);
- if(levels[2]==0) assert(!(regs[0][0x30]&8)&&!(regs[0][0x40]&8)&&!(regs[0][0x50]&8));
+ if(levels[2]==0) {
+#if TRANSCEIVER_ENGINEERING_A
+  if(tx_status != 8)
+#endif
+   assert(!(regs[0][0x30]&8));
+  assert(!(regs[0][0x40]&8)&&!(regs[0][0x50]&8));
+ }
  unsigned which=alias_cs?0:(levels[14]==0?0:1);
  uint8_t *r=regs[which];
  if(tx[0]==5) {r[tx[1]]=(r[tx[1]]&~tx[2])|(tx[3]&tx[2]);return n;}
@@ -73,9 +114,24 @@ static int spi_write_read_blocking(int i,const uint8_t *tx,uint8_t *rx,int n) {
   assert((v&0xe0)==0x80||(v&0xe0)==0x40||(v&0xe0)==0x60||(v&0xe0)==0);
   if(!refuse_mode) {r[0x0e]=v&0xe0;r[addr]=v;}
  } else {
+#if TRANSCEIVER_ENGINEERING_A
+  if(addr==0x30 && !v && tx_status==8 && (r[addr]&8)) return n; /* stuck TXREQ */
+#endif
   r[addr]=v;
   if(addr==0x30&&(v&8)) {
    assert((r[0x0e]&0xe0)==0x40 || (r[0x0e]&0xe0)==0);
+#if TRANSCEIVER_ENGINEERING_A
+   if((r[0x0e]&0xe0)==0) {
+    unsigned id=(r[0x31]<<3)|(r[0x32]>>5);
+    assert((id==0x702 || id==0x711) && which==0);
+    if(tx_status && id==0x711 && r[0x39]==fail_fragment) {
+     r[0x30]=tx_status;
+     if(!(tx_status&8)) r[0x2c]|=4;
+     return n;
+    }
+    ++wire_count;
+   }
+#endif
    if((r[0x0e]&0xe0)==0) {r[0x2c]|=4;r[0x30]&=~8;return n;}
    if(!drop_frame) {
     for(unsigned j=0;j<13;j++) r[0x61+j]=r[0x31+j];
@@ -91,7 +147,11 @@ static int spi_write_read_blocking(int i,const uint8_t *tx,uint8_t *rx,int n) {
  }
  return n;
 }
+#if TRANSCEIVER_ENGINEERING_A
+static uint64_t time_us_64(void) {return sim_us;}
+#else
 static uint64_t time_us_64(void) {static uint64_t now; return now+=10000;}
+#endif
 static int getchar_timeout_us(unsigned t) {assert(t==0);return console_abort ? 1 : -1;}
 typedef int alarm_id_t;
 static alarm_id_t add_alarm_in_ms(unsigned ms, int64_t (*cb)(alarm_id_t,void*), void *u, bool past) {(void)ms;(void)cb;(void)u;(void)past;return 1;}
@@ -185,7 +245,7 @@ with tempfile.TemporaryDirectory() as directory:
     root = pathlib.Path(directory)
     (root/'stub.h').write_text(stub)
     (root/'build_identity.h').write_text('#define FW_MAJOR 0u\n#define FW_MINOR 22u\n#define FW_PATCH 0u\n#define FW_DIRTY 1u\n#define FW_VERSION "0.22.0"\n#define FW_GIT "0123456789012345678901234567890123456789"\n')
-    for name in ['pico/stdlib.h', 'hardware/adc.h', 'hardware/i2c.h', 'hardware/spi.h', 'pico/rand.h']:
+    for name in ['pico/stdlib.h', 'hardware/adc.h', 'hardware/i2c.h', 'hardware/spi.h', 'hardware/dma.h', 'pico/rand.h']:
         path = root/name
         path.parent.mkdir(exist_ok=True)
         path.write_text('#include "stub.h"\n')
@@ -196,4 +256,13 @@ with tempfile.TemporaryDirectory() as directory:
                     '-I'+str(root),'-I'+str(src),'-I'+str(src.parent/'comms_transport'),
                     str(src/'tests/on_demand.c'),'-o',str(root/'on-demand')],check=True)
     subprocess.run([str(root/'on-demand')],check=True)
+    recorded = tests / 'fixtures/rx-bringup-20261017/libre-packet-40db-01-console.txt'
+    (root/'adc').write_text(re.search(r'\[rx_adc\].*? hex=([0-9a-f]+)', recorded.read_text())[1])
+    for comparison in (0, 1):
+        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+                        '-Wno-unused-variable', '-fsanitize=address,undefined',
+                        '-DTRANSCEIVER_ENGINEERING_A=1', '-DD09_PRIMARY_B=0', '-DD09_REVISION=1',
+                        f'-DD09_CAN_COMPARISON={comparison}', '-I'+str(root), '-I'+str(src),
+                        '-I'+str(src.parent/'comms_transport'), tests/'d09.c', '-o', root/'d09'], check=True)
+        subprocess.run([root/'d09', root/'adc'], check=True)
 print('PASS: ordered pad nets, safe output initialization, clock-disable faults, CS independence, loopback payload/timeout/mode faults')

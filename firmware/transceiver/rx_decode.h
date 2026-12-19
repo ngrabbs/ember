@@ -64,6 +64,16 @@ typedef bool (*rd_continue)(void);
  * CRC-valid reception updates the first candidate for the next capture. */
 enum { RD_IF_LINK_HZ=1550, RD_IF_RECENT_HZ=1675, RD_IF_EARLIER_HZ=1325 };
 static unsigned rd_preferred_hz;
+#if TRANSCEIVER_ENGINEERING_A
+/* Visit every tenth offset first, then fill the intervening 25 Hz steps.
+ * Keep all 88 offsets on each side, with the same service cadence. */
+static unsigned rd_search_offset(unsigned pair){
+ enum { stride=10, coarse_count=(2600-400)/(25*stride) };
+ if(pair<=coarse_count)return pair*stride;
+ pair-=coarse_count;
+ return pair+(pair-1)/(stride-1); /* skip the offsets already tested */
+}
+#endif
 static bool rd_decode_impl(const uint16_t *samples,size_t count,rd_result *out,rd_continue proceed,bool native){
  if(!samples||!out||count!=32768)return false;
  uint32_t sum=0;
@@ -85,6 +95,9 @@ static bool rd_decode_impl(const uint16_t *samples,size_t count,rd_result *out,r
   }else{
    unsigned step=candidate-2;
    int offset=(int)((step+1)/2)*25;
+#if TRANSCEIVER_ENGINEERING_A
+   if(!native)offset=(int)rd_search_offset((step+1)/2)*25;
+#endif
    trial=(int)preferred+(step%2 ? -offset : offset);
    if(trial==RD_IF_RECENT_HZ || trial==RD_IF_EARLIER_HZ)continue;
   }

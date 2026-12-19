@@ -37,6 +37,21 @@ class EngineeringATests(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if ok else 2, result.stderr)
         return result.stdout
 
+    def test_y24_dictionary(self):
+        sys.path.insert(0, str(IHU.parents[1]))
+        self.addCleanup(sys.path.pop, 0)
+        from ground.ember.codec import DICTIONARY, pack_fields
+        radio = DICTIONARY['can_services']['Y24_RADIO_HEALTH']
+        self.assertEqual((radio['node'], radio['request_id'], radio['reply_id'],
+                          radio['query_type'], radio['report_type'], radio['body_bytes']),
+                         (2, 0x710, 0x711, 0xa8, 0xa9, 32))
+        self.assertFalse(any(m['name'] == 'Y24_RADIO_HEALTH' for m in DICTIONARY['messages']))
+        rx = dict(version=1, board=24, mode=1, checks=255, reg3=253, clock_status=0,
+                  tec=2, rec=3, uptime_ms=4096, decoded=7, rejected=8, dropped=9, rf_queue=0,
+                  eflg=0, cnf1=0, cnf2=240, cnf3=134, fault=0, windows=99)
+        self.assertEqual(pack_fields(radio['fields'], rx), bytes.fromhex(
+            '011801fffd00020300001000000000070000000800000009000000f086000063'))
+
     def test_pair_cli(self):
         new = ('new', *self.common, '--uid-a', A, '--uid-b', B)
         self.assertIn('revision 1 primary A', self.cli(*new))

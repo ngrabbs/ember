@@ -1,6 +1,23 @@
 #include <stdio.h>
 #include <assert.h>
 #include "../rx_decode.h"
+#if TRANSCEIVER_ENGINEERING_A
+/* Lower bound for service(): four 3-byte reads at 1 MHz with 4 us CS
+ * guard apiece. This does not estimate CPU, I2C or competing CAN traffic. */
+static bool within_budget(void){
+ static unsigned elapsed_us;
+ elapsed_us+=4*(3*8+4);
+ return elapsed_us<500000;
+}
+static void parser_checks(void){
+ bool seen[89]={0};
+ for(unsigned i=1;i<=88;i++){
+  unsigned offset=rd_search_offset(i);
+  assert(offset && offset<=88 && !seen[offset]);
+  seen[offset]=true;
+ }
+}
+#else
 static bool cancel(void){return false;}
 static void parser_checks(void){
  rd_result r={0};rd_lane lane={0};
@@ -27,11 +44,17 @@ static void parser_checks(void){
  assert(!rd_decode(flat,32767,&r,NULL));
  assert(!rd_decode(flat,32768,&r,cancel));
 }
+#endif
 int main(int argc,char **argv){
  parser_checks();
  assert(argc==2);FILE *f=fopen(argv[1],"rb");assert(f);
  static uint16_t samples[32768];assert(fread(samples,2,32768,f)==32768);fclose(f);
- rd_result r={0};bool ok=rd_decode(samples,32768,&r,NULL);
+ rd_result r={0};
+#if TRANSCEIVER_ENGINEERING_A
+ bool ok=rd_decode_impl(samples,32768,&r,within_budget,false);
+#else
+ bool ok=rd_decode(samples,32768,&r,NULL);
+#endif
  if(ok){printf("sequence=%u frequency=%u hex=",r.sequence,r.frequency);for(unsigned i=0;i<r.size;i++)printf("%02x",r.packet[i]);puts("");}
  else puts("NO_PACKET");return 0;
 }

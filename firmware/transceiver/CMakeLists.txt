@@ -29,7 +29,30 @@ option(TRANSCEIVER_RX_ADC_CAPTURE "Stream LINK_ACTIVE ADC snapshots over USB for
 if(TRANSCEIVER_RX_ADC_CAPTURE AND NOT TRANSCEIVER_UHF_STARTUP)
     message(FATAL_ERROR "ADC snapshot streaming requires TRANSCEIVER_UHF_STARTUP")
 endif()
-add_executable(transceiver main.c)
+option(TRANSCEIVER_ENGINEERING_A "Y24 receive-only D09 integration image" OFF)
+option(D09_CAN_COMPARISON "D03 87.5% CAN A timing trial" OFF)
+if(TRANSCEIVER_ENGINEERING_A)
+    if(TRANSCEIVER_UHF_STARTUP OR TRANSCEIVER_BOOT_DEMO OR TRANSCEIVER_RX_ADC_CAPTURE)
+        message(FATAL_ERROR "D09 excludes legacy startup, beacon and USB capture profiles")
+    endif()
+    if(NOT "${D09_PRIMARY}" MATCHES "^[AB]$" OR
+       NOT "${D09_REVISION}" MATCHES "^[1-9][0-9]*$" OR D09_REVISION GREATER 1048574)
+        message(FATAL_ERROR "Set D09_PRIMARY=A or B and D09_REVISION=1..1048574 from the current D04 assignment")
+    endif()
+    add_executable(transceiver engineering_a.c)
+    set_target_properties(transceiver PROPERTIES OUTPUT_NAME y24-engineering-a-rx)
+    pico_set_program_name(transceiver "y24-engineering-a-rx")
+    target_compile_definitions(transceiver PRIVATE TRANSCEIVER_ENGINEERING_A=1 PICO_STACK_SIZE=4096
+        D09_PRIMARY_B=$<STREQUAL:${D09_PRIMARY},B> D09_REVISION=${D09_REVISION}
+        D09_CAN_COMPARISON=$<BOOL:${D09_CAN_COMPARISON}>
+        PICO_STDIO_USB_STDOUT_TIMEOUT_US=0 PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
+        PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0)
+else()
+    if(D09_CAN_COMPARISON OR DEFINED D09_PRIMARY OR DEFINED D09_REVISION)
+        message(FATAL_ERROR "D09 settings require TRANSCEIVER_ENGINEERING_A=ON")
+    endif()
+    add_executable(transceiver main.c)
+endif()
 target_compile_definitions(transceiver PRIVATE TRANSCEIVER_RX_ADC_CAPTURE=$<BOOL:${TRANSCEIVER_RX_ADC_CAPTURE}>)
 target_compile_definitions(transceiver PRIVATE TRANSCEIVER_UHF_STARTUP=$<BOOL:${TRANSCEIVER_UHF_STARTUP}>)
 target_include_directories(transceiver PRIVATE ${CMAKE_CURRENT_BINARY_DIR})

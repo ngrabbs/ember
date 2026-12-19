@@ -1,5 +1,9 @@
 # Transceiver firmware
 
+**For the D09 stack use only the [Engineering A receive-only build](engineering_a.md).**
+Its output is `y24-engineering-a-rx.uf2`. The bench builds below contain RF transmit
+paths, including a startup beacon in the UHF profile.
+
 The transceiver moves EMBER packets between the IHU on CAN A and the UHF radio.
 Version **0.41.0** runs on the original Raspberry Pi Pico.
 

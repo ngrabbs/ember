@@ -1,6 +1,7 @@
 #pragma once
 #include "authority.h"
 #include "eps_health.h"
+#include "radio_health.h"
 #include "payload_protocol.h"
 
 /* Ordered by service priority. Discovery is never fragmented. */
@@ -8,7 +9,7 @@ typedef enum { STOP, EPS, RADIO, PAYLOAD, DISCOVERY, OTHER, ROUTES } d12_route;
 enum {
     STOP_TX = 0x690, STOP_RX = 0x691, EPS_TX = DR_EPS_REQUEST_ID, EPS_RX = DR_EPS_REPLY_ID,
     EPS_HEALTH = 0xa0, EPS_REPORT, EPS_SWITCH, EPS_SWITCH_REPLY,
-    STOP_REQUEST, STOP_ACCEPT, STOP_SAVED, RADIO_HEALTH = 0xa8, RADIO_REPORT,
+    STOP_REQUEST, STOP_ACCEPT, STOP_SAVED, RADIO_HEALTH = D09_QUERY, RADIO_REPORT = D09_REPLY,
     BODY_LIMIT = 128, WIRE_LIMIT = BODY_LIMIT + UL_HEADER + 4,
     SHORT_MS = 250, CAMERA_MS = 12000, STOP_FIRST_MS = 10,
     PERIOD_MS = 1000, PACING_MS = 2, PROBE_WINDOW_MS = 50,
@@ -84,6 +85,7 @@ typedef struct {
     d12_window routine, burst;
     d12_event stop, camera;
     d08_health eps;
+    d09_health radio;
     uint32_t origin, sequence, slot, last_discovery, probe_end;
     uint8_t probe;
     bool discovery_tx, confirmed, stopping;
