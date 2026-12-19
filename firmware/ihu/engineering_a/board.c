@@ -189,12 +189,23 @@ bool ea_send_probe(ea_node *n, uint8_t peer, uint32_t now)
 void ea_payload(ea_node *n, bool ready)
 {
     if (!healthy(n) || !ea_primary(n)) return;
-    if (!ready && (mailbox[PAYLOAD] || (n->pending == DR_PAYLOAD_NODE && mailbox[DISCOVERY]))) {
+    if (!ready && (mailbox[PAYLOAD] || mailbox[STOP] ||
+                   (n->pending == DR_PAYLOAD_NODE && mailbox[DISCOVERY]))) {
         silence(n, EA_BUS);
         return;
     }
     d12_payload_ready(&traffic, n, ready);
 }
+
+bool ea_stop(ea_node *n, bool live, uint32_t now)
+{
+    if (!healthy(n) || (live && !D07_LIVE_STOP) || live == d07_simulated(&traffic.payload))
+        return false;
+    return d12_stop(&traffic, n, now);
+}
+
+bool ea_recover(ea_node *n) { return healthy(n) && d12_recover(&traffic, n); }
+d12_outcome ea_stop_state(void) { return traffic.stop.outcome; }
 
 /* Keep the three-entry hardware FIFOs drained independently of the 1 ms
  * task tick. Only the interrupt produces RX items. No RTOS calls here. */
@@ -231,17 +242,21 @@ static bool idle(void)
            (FDCAN1->PSR & FDCAN_PSR_ACT) == FDCAN_COM_STATE_IDLE;
 }
 
-static bool read_only(const ea_node *n, d12_route r, const cf_frame *f)
+static bool permitted(const ea_node *n, d12_route r, const cf_frame *f)
 {
     if (r >= DISCOVERY) return r == DISCOVERY && ea_allowed(n, f);
     uint8_t type = traffic.tx[r].type;
     switch (r) {
+    case STOP: return n->payload_ready && f->id == STOP_TX && type == STOP_REQUEST &&
+                      traffic.stopping && traffic.stop.outcome == RUNNING &&
+                      d07_can_stop(&traffic.payload);
     case EPS: return f->id == EPS_TX && (type == UL_HELLO || type == UL_FIRMWARE_INFO ||
                                          (type == EPS_HEALTH && traffic.eps.identified));
     case RADIO: return f->id == CF_IHU_ID && (type == UL_HELLO || type == UL_FIRMWARE_INFO ||
                                               (type == RADIO_HEALTH && traffic.radio.identified));
     case PAYLOAD: return n->payload_ready && f->id == CF_PAYLOAD_REQUEST_ID &&
-                         (type == UL_HELLO || type == PL_STATUS);
+                         (type == UL_HELLO || type == UL_FIRMWARE_INFO ||
+                          (type == PL_STATUS && traffic.payload.identified));
     default: return false;
     }
 }
@@ -254,7 +269,7 @@ static bool submit(const ea_node *n, d12_route r, const cf_frame *f)
         .BitRateSwitch = FDCAN_BRS_OFF, .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
         .TxEventFifoControl = FDCAN_NO_TX_EVENTS,
     };
-    if (!ea_primary(n) || !read_only(n, r, f) || !mode_ok(n) || flash_fault() ||
+    if (!ea_primary(n) || !permitted(n, r, f) || !mode_ok(n) || flash_fault() ||
         (FDCAN1->CCCR & FDCAN_CCCR_INIT) || (FDCAN1->PSR & FDCAN_PSR_BO) ||
         (FDCAN1->IR & (FDCAN_IR_RF0L | FDCAN_IR_RF1L)) || rx.fault) return false;
     /* Do not reuse an entry whose completion arrived after the TXBRP
@@ -344,7 +359,8 @@ void ea_poll(ea_node *n, uint32_t now)
 
 bool ea_health_selected(void)
 {
-    return traffic.peer[EPS].inventory.seen || traffic.peer[RADIO].inventory.seen;
+    return traffic.peer[EPS].inventory.seen || traffic.peer[RADIO].inventory.seen ||
+           traffic.peer[PAYLOAD].inventory.seen || traffic.stopping;
 }
 
 void ea_snapshot(ea_report *report)
@@ -364,4 +380,6 @@ void ea_snapshot(ea_report *report)
     report->queued = traffic.probe;
     report->eps = traffic.eps;
     report->radio = traffic.radio;
+    report->payload = traffic.payload;
+    report->stop = traffic.stop;
 }

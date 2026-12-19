@@ -16,6 +16,8 @@ from provision import Assignment, uid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from firmware.payload.protocol import Packet, fragments
+from firmware.payload import engineering_a as d07
+from concurrent.futures import Future
 from firmware.eps.bench import BenchEPS, health
 
 # STM32G0B1 register offsets and masks from the pinned CMSIS device header.
@@ -207,6 +209,8 @@ def check_traffic(image, symbols, pair, snapshot_size):
         assert board.get(FLASH + 4 * (16 + 21)) == symbols['TIM16_FDCAN_IT0_IRQHandler'] | 1
         assert board.get(0xe000e100) & (1 << 21)
         assert not board.call('ea_send_probe', 4, 0)
+        if peer == 4:
+            board.call('ea_payload', 1)
         assert board.call('ea_send_probe', peer, 0)
         board.put(PSR, IDLE)
         board.call('ea_poll', 749)
@@ -465,6 +469,77 @@ def check_traffic(image, symbols, pair, snapshot_size):
     out = serial(board)
     assert 'Y24=mute_unverified fault=2 tx_inhibited=1' in out and 'Y24=receive_only' not in out
     print('PASS D09 linked radio identity, RX-only health, failed poll and unverified mute on UART')
+
+    class Work:
+        closed = False
+        drain = Future()
+
+        def sample(self, now):
+            return d07.Sample(321, 450, flags=d07.WORKER | d07.STORAGE | d07.WRITES)
+
+        def close(self):
+            self.closed = True
+
+        def finish(self):
+            assert self.closed
+            return self.drain
+
+    # End-to-end against the Python peer, including FIFO1 and the board allowlist.
+    for live in (False, True):
+        board = primary(4)
+        work = Work()
+        work.drain = Future()
+        calls = []
+        jetson = d07.Peer(dict(git='ab'*20, dirty=0, version='0.8.0'),
+                          0x8000002a if live else 42, 1, 'A', 0, work,
+                          poweroff=(lambda: calls.append('mock')) if live else None,
+                          verified_7w=True, final_ms=15000)
+        board.put(TXBTO, 1)
+        pending = None
+        stop_sent = 0
+        assert not board.call('ea_stop', int(live), 749)
+
+        def drive(start, length):
+            nonlocal pending, stop_sent
+            for t in range(start, start + length):
+                if pending:
+                    route, data = pending
+                    jetson.confirm(route, data, t)
+                    fifo, addr = (F1, RX1) if route == 0x691 else (F0, RX0)
+                    incoming(board, fifo, addr, route, data, t)
+                board.put(TXBAR, 0)
+                board.call('ea_poll', t)
+                if board.get(TXBAR):
+                    route = board.get(TX) >> 18
+                    assert route in (0x700, 0x740, 0x690)
+                    stop_sent += int(route == 0x690)
+                    size = board.get(TX + 4) >> 16 & 15
+                    jetson.feed(route, bytes(board.cpu.mem_read(TX + 8, size)), t)
+                pending = jetson.tick(t)
+            assert not pending
+
+        for at in (750, 1500, 2500, 3500):
+            drive(at, 90)
+        out = serial(board)
+        assert 'D07 live=1 layout=2' in out and 'free_MiB=321' in out and 'temp_dC=450' in out
+        assert not board.call('ea_stop', int(not live), 3600)
+        if live and 'live_build=0' in out:
+            assert not board.call('ea_stop', 1, 3600)
+            assert not work.closed and not calls
+            continue
+        assert board.call('ea_stop', int(live), 3600)
+        drive(3600, 75)
+        assert stop_sent == 7 and work.closed and 'stop=accepted' in serial(board)
+        assert not calls and not board.call('ea_stop', int(live), 3675)
+        work.drain.set_result(None)
+        drive(3675, 40)
+        out = serial(board)
+        assert 'stop=saved_reported' in out and 'shutdown=unconfirmed cut=disabled' in out
+        assert calls == (['mock'] if live else [])
+        assert not board.call('ea_recover')
+        board.call('ea_payload', 0)
+        assert board.call('ea_recover') and not board.call('ea_stop', int(live), 3720)
+    print('PASS D07 linked IHU and Jetson, health, mode gate, FIFO1 STOP, drain and manual recovery')
 
     for arrival, sampled in [(3249, 3249), (3250, 3250), (3250, 3249)]:
         board = primary()

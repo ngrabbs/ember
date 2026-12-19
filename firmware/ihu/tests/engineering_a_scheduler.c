@@ -63,6 +63,12 @@ bool ea_send_probe(ea_node *n, uint8_t peer, uint32_t now)
 }
 
 void ea_payload(ea_node *n, bool ready) { d12_payload_ready(&scheduler, n, ready); }
+bool ea_stop(ea_node *n, bool live, uint32_t now)
+{
+    return !live && d12_stop(&scheduler, n, now);
+}
+bool ea_recover(ea_node *n) { return d12_recover(&scheduler, n); }
+d12_outcome ea_stop_state(void) { return scheduler.stop.outcome; }
 bool ea_health_selected(void) { return scheduler.peer[EPS].inventory.seen || scheduler.peer[RADIO].inventory.seen; }
 void ea_snapshot(ea_report *report)
 {

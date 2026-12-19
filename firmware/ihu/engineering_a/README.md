@@ -1,4 +1,4 @@
-# Engineering A IHU · D04, D08, D09 and D12 ground bring-up
+# Engineering A IHU · D04, D07, D08, D09 and D12 ground bring-up
 
 Use **one `ihu-engineering-a.bin` on both nodes** and a different assignment
 record on each. Physical A (U6) normally starts in SAFE as primary. Physical
@@ -7,10 +7,11 @@ promotes B. See the [assembly table](../../../hardware/ihu/kicad/README.md)
 and [D04](../../../docs/interfaces/electrical.md#d04-dual-ihu-command-authority).
 
 This build is for an isolated, attended bench. The primary can discover
-selected peers and schedule read-only CAN A traffic. Use the
+selected peers, poll health and issue an explicit payload STOP. Use the
 [EPS Rev B bench profile](eps_health.md) and the dedicated
-[Y24 receive-only image](../../transceiver/engineering_a.md). STOP and camera submissions are host tests
-only. EPS switching, payload shutdown, automatic cuts and RF commands stay
+[Y24 receive-only image](../../transceiver/engineering_a.md).
+[Jetson STOP](../../payload/engineering_a.md) defaults to simulation.
+Camera commands, EPS switching, automatic cuts and RF commands stay
 disabled. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
 startup, boot demo, RX-only startup and flight options.
@@ -166,10 +167,13 @@ and RF output inhibited. The board starts with **no peers selected**.
 
 | UART line | Primary behavior |
 | --- | --- |
-| `status` | Show D04 identity, D08 and D09 health, and D12 counters. The monitor can report locally only. |
+| `status` | Show D04 identity, D07 health and STOP evidence, D08 and D09 health, and D12 counters. The monitor can report locally only. |
 | `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. Follow discovery with HELLO. Both require firmware identity before health polling. A successful radio session permits local receive only. |
-| `payload ready` | Confirm the simulated payload is powered and ready locally. This does not switch power or send a request. |
-| `probe payload` | Request node 4 inventory only after the readiness confirmation. |
+| `payload ready` | Confirm the supervised payload is powered and ready locally. This does not switch power or send a request. |
+| `probe payload` | Request node 4 inventory after readiness, then HELLO, identity and health. |
+| `payload stop` | Submit one STOP to a fresh, capable simulated peer. |
+| `payload stop live` | Require a separate opted-in build and supervised live peer. See [D07](../../payload/engineering_a.md#optional-supervised-linux-test). |
+| `payload recover` | After recording a terminal outcome and revoking readiness, clear the STOP latch. All sessions for node 4 must be re-established. |
 | `payload unready` | Revoke readiness and discard the payload session. A still-pending hardware send for that node inhibits CAN until reset. |
 
 Use exact lines at 115200 8N1. A framing, noise, overrun or receive ring
@@ -191,17 +195,16 @@ boot updates inventory without interrupting a healthy session, STOP or a
 camera job. A changed boot invalidates the session and sample and marks
 unfinished work unknown.
 
-**Session recovery.** If radio HELLO fails, repeat `probe radio` after
+**Session recovery.** If radio or payload HELLO fails, repeat the affected probe after
 checking the link. The Pico may already have consumed the one HELLO allowed
-by discovery. Failed firmware identity on EPS or radio also requires a new
-probe. A failed health or status poll clears `fresh` and
-blocks new simulated jobs. Suspend the session after three consecutive
+by discovery. Failed firmware identity on any peer also requires a new
+probe. A failed poll clears that peer’s `fresh` flag. A failed payload
+poll blocks new payload commands. Suspend the session after three consecutive
 failed polls (a provisional bench setting), or if an otherwise matching
 poll reply identifies a different boot and the expected peer fails to
 complete that poll. A stray reply cannot install a boot. Healthy peers
 keep polling. Re-probe the affected peer, even for the same boot. Require
-HELLO, EPS or radio identification where applicable and a new valid status report
-before resuming simulated jobs. On same-boot EPS reconnection with prior
+HELLO, firmware identity and a new valid status report before resuming. On same-boot EPS reconnection with prior
 history, the first matched report establishes a counter baseline. Wait
 for an advancing controller report and new samples from each sensor
 [as described in D08](eps_health.md#exercise-the-integration).
@@ -213,18 +216,18 @@ Never replay interrupted work.
 | Radio | `710 / 711` | 250 ms | `A8 / A9` with 4 / 32 body bytes |
 | Ready payload | `740 / 741` | 500 ms | `94 / 95` with 0 / 28 body bytes |
 | Discovery | `700 / 701, 702, 704` | 750 ms | Single DLC 8 frames |
-| Simulated STOP | `690 / 691` | On submission | `A4 / A5 / A6` with 4 / 8 / 8 body bytes |
+| Payload STOP | `690 / 691` | On submission | `A4 / A5 / A6` with 4 / 8 / 8 body bytes |
 
 IDs and types are hexadecimal. Use the existing v1 CRC and COBS envelope
 with up to 128 body bytes. The four-byte requests carry the expected peer
 boot in big-endian order. Match route, token, sequence, complete envelope,
 type, size, sender boot, primary origin and full request number. A peer
 echoing an old boot cannot update a new session. Request numbers never
-wrap within a boot. HELLO is a correlation check only. On EPS and radio, use the
-next 0 ms slot for firmware identity and the following slot for health.
+wrap within a boot. HELLO is a correlation check only. For each peer, use its
+next scheduled slot for firmware identity and the following slot for health.
 Read the [provisional D08 field map and quality rules](eps_health.md)
 before interpreting UART results. See the [D09 radio checks](../../transceiver/engineering_a.md) before probing node 2.
-Neither a sample nor a session permits an operational command.
+No sample or session authorizes EPS switching or RF transmission.
 
 The CAN owner services independent transactions, with STOP first at each
 frame boundary and one routine transaction per peer. Poll at 1 Hz and
@@ -244,17 +247,18 @@ the pending bit to clear with proof of cancellation or transmission. Latch
 silent on ambiguous cancellation or if still pending at 52 ms or the
 earlier service deadline. These are provisional bench limits.
 
-**Simulation boundary.** The [host tests](../tests/engineering_a_traffic.c)
-submit a camera check and STOP through the same scheduler. Camera work has
-12 s and blocks payload polls. STOP has its own transaction, receive
-filter, queue and processing path in the CAN task. It blocks new payload
-work and allows a fully issued job to drain. The simulator checks first
-frame completion within 10 ms and acceptance within 250 ms. It retains
-results separately from replaceable samples. Only an explicit matching
-record acknowledgement frees the camera result. Acceptance and a subsequent
-matching final envelope are transport observations. The D07 final deadline,
-body semantics and shutdown delay remain open. The board allowlist excludes
-camera and STOP requests, EPS writes, RF commands and legacy bench routes.
+**STOP and camera work.** See the [D07 procedure and provisional wire
+layout](../../payload/engineering_a.md). The primary requires explicit
+readiness, a current identity and fresh STOP-capable status. STOP has its
+own transaction, filter and queue. It blocks new payload work. Inspect the
+retained acceptance and final timestamps even if UART output was delayed.
+The first validated final reply is an observation only. The board allowlist
+excludes camera requests, EPS writes, RF commands and legacy bench routes.
+
+The [host tests](../tests/engineering_a_traffic.c) also occupy the routine
+channel with a synthetic 12 s camera job. STOP can interrupt this simulator
+even while its polls are blocked. The camera result stays separate from
+replaceable samples until explicitly recorded.
 
 **Overload and evidence.** The interrupt drains FIFO1 into 16 STOP slots
 and FIFO0 into 48 other slots. The task drains STOP first. A hardware or

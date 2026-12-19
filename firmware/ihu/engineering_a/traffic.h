@@ -2,7 +2,7 @@
 #include "authority.h"
 #include "eps_health.h"
 #include "radio_health.h"
-#include "payload_protocol.h"
+#include "payload_health.h"
 
 /* Ordered by service priority. Discovery is never fragmented. */
 typedef enum { STOP, EPS, RADIO, PAYLOAD, DISCOVERY, OTHER, ROUTES } d12_route;
@@ -33,14 +33,15 @@ typedef struct {
     cf_reader reader;
     uint8_t wire[WIRE_LIMIT];
     uint8_t length, index, type;
-    uint32_t release, request, boot, next_tx, submitted;
+    uint32_t release, request, boot, next_tx, submitted, accepted_at;
     d12_phase phase;
-    bool pending_tx, boot_conflict;
+    bool pending_tx, boot_conflict, simulated;
 } d12_transaction;
 
 typedef enum { EMPTY, RUNNING, ACCEPTED, REPORTED, REJECTED, UNKNOWN } d12_outcome;
 typedef struct {
     d12_outcome outcome;
+    bool simulated;
     uint32_t request, boot, submitted, first_tx, accepted;
     d12_sample reply;
 } d12_event;
@@ -86,6 +87,7 @@ typedef struct {
     d12_event stop, camera;
     d08_health eps;
     d09_health radio;
+    d07_health payload;
     uint32_t origin, sequence, slot, last_discovery, probe_end;
     uint8_t probe;
     bool discovery_tx, confirmed, stopping;
@@ -106,8 +108,8 @@ void d12_capture(d12 *s, d12_rx *rx);
 void d12_push(d12_rx *rx, const cf_frame *frame, uint32_t arrival);
 bool d12_drain(d12 *s, ea_node *n, d12_rx *rx, uint32_t now);
 
-/* Integration simulator entry points. No board or console command calls
- * these. The STM32 send boundary independently admits read-only types only. */
-bool d12_camera(d12 *s, const ea_node *n, uint32_t now);
 bool d12_stop(d12 *s, const ea_node *n, uint32_t now);
+bool d12_recover(d12 *s, const ea_node *n);
+/* Camera integration simulator only. Never admitted by the STM32. */
+bool d12_camera(d12 *s, const ea_node *n, uint32_t now);
 bool d12_camera_recorded(d12 *s, uint32_t request);

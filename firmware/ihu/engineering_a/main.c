@@ -189,6 +189,59 @@ static void radio_status(ea_report *report, char *text, size_t capacity)
     output(text, size, capacity);
 }
 
+static void payload_status(ea_report *report, char *text, size_t capacity)
+{
+    const d12_event *e = &report->stop;
+    static const char *const states[] = {
+        "idle", "requested", "accepted", "saved_reported", "rejected", "unknown"
+    };
+    int size = snprintf(text, capacity,
+        "D07 stop=%s simulated=%u shutdown=unconfirmed cut=disabled live_build=%u"
+        " observe_ms=%u request=%" PRIu32 " peer=%" PRIu32 " submitted_ms=%" PRIu32
+        " first_tx_ms=%" PRIu32 " accepted_ms=%" PRIu32 " final_ms=%" PRIu32
+        " error=%u operator_review=%u\r\n",
+        states[e->outcome], e->simulated, D07_LIVE_STOP, (unsigned)D07_FINAL_MS, e->request,
+        e->boot, e->submitted, e->first_tx, e->accepted, e->outcome == REPORTED ? e->reply.stamp : 0,
+        e->reply.type == UL_ERROR ? e->reply.data[0] : 0, e->outcome >= REPORTED);
+    output(text, size, capacity);
+    const d07_health *h = &report->payload;
+    if (!h->identified) {
+        const char msg[] = "D07 payload identity=unavailable health=unavailable\r\n";
+        output(msg, sizeof(msg) - 1, sizeof(msg));
+        return;
+    }
+    const uint8_t *id = h->identity, *p = h->body;
+    char git[41];
+    git_string(id, git);
+    size = snprintf(text, capacity, "D07 payload boot=%" PRIu32 " fw=%u.%u.%u dirty=%u git=%s\r\n",
+                    ul_u32(id + 24), id[0], id[1], id[2], id[3], git);
+    output(text, size, capacity);
+    uint32_t age = ihu_milliseconds() - report->stamps[PAYLOAD];
+    if (!report->fresh[PAYLOAD] || age >= D07_STALE_MS || e->outcome != EMPTY) {
+        report->fresh[PAYLOAD] = false;
+        size = snprintf(text, capacity, "D07 live=0 health=%s\r\n",
+                        report->samples[PAYLOAD] ? "historical" : "unavailable");
+    } else if (p[0] == 1) {
+        size = snprintf(text, capacity, "D07 live=1 layout=1 status_only=1 profile=%u"
+                        " uptime_ms=%" PRIu32 " age_ms=%" PRIu32 "\r\n", p[3], ul_u32(p+8), age);
+    } else {
+        uint32_t flags = ul_u32(p+12);
+        char temp[16] = "unavailable", space[16] = "unavailable";
+        if (ul_u16(p+24) != 0x8000) snprintf(temp, sizeof(temp), "%d", (int16_t)ul_u16(p+24));
+        if (ul_u32(p+16) != UINT32_MAX) snprintf(space, sizeof(space), "%" PRIu32, ul_u32(p+16));
+        size = snprintf(text, capacity,
+            "D07 live=1 layout=2 age_ms=%" PRIu32 " state=%u profile=%u uptime_ms=%" PRIu32
+            " flags=%03x cameras=%u storage=%u worker=%u capture=%u writes=%u hot=%u"
+            " verified_7W=%u simulated=%u stop_enabled=%u free_MiB=%s done=%" PRIu32
+            " temp_dC=%s fault=%u\r\n", age, p[2], p[3], ul_u32(p+8), (unsigned)flags,
+            !!(flags & D07_CAMERAS), !!(flags & D07_STORAGE), !!(flags & D07_WORKER),
+            !!(flags & D07_CAPTURE), !!(flags & D07_WRITES), !!(flags & D07_HOT),
+            !!(flags & D07_PROFILE_7W), d07_simulated(h), d07_can_stop(h), space,
+            ul_u32(p+20), temp, ul_u16(p+26));
+    }
+    output(text, size, capacity);
+}
+
 static void diagnostics(void *arg)
 {
     (void)arg;
@@ -219,6 +272,7 @@ static void diagnostics(void *arg)
             (unsigned)uxTaskGetStackHighWaterMark(can_handle),
             (unsigned)uxTaskGetStackHighWaterMark(NULL));
         output(text, size, sizeof(text));
+        payload_status(&view.report, text, sizeof(text));
         eps_status(&view.report, text, sizeof(text));
         radio_status(&view.report, text, sizeof(text));
         size = snprintf(text, sizeof(text),
@@ -268,7 +322,9 @@ static void service(void *arg)
         uint8_t pending = node.pending;
         uint8_t inventory = node.observation.state;
         uint32_t observed = node.observation.boot;
+        d12_outcome stop = ea_stop_state();
         ea_poll(&node, now);
+        if (stop != ea_stop_state()) publish(&node);
         if (ea_health_selected() && now - last_health >= PERIOD_MS) {
             last_health = now;
             publish(&node);
@@ -288,6 +344,9 @@ static void service(void *arg)
                     if (!strcmp(line, "payload ready")) ea_payload(&node, true);
                     if (!strcmp(line, "payload unready")) ea_payload(&node, false);
                     if (!strcmp(line, "probe payload")) ea_send_probe(&node, DR_PAYLOAD_NODE, now);
+                    if (!strcmp(line, "payload stop")) ea_stop(&node, false, ihu_milliseconds());
+                    if (!strcmp(line, "payload stop live")) ea_stop(&node, true, ihu_milliseconds());
+                    if (!strcmp(line, "payload recover")) ea_recover(&node);
                 }
                 if (discard || used) publish(&node);
                 used = 0;
