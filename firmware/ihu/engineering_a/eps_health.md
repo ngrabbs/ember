@@ -34,8 +34,21 @@ nonce and nonzero boot. Send one transaction per EPS slot on 6A0/6A1 hex.
 Expect identity and first health in successive slots after HELLO. Identity
 correlates builds without authenticating them. A failed identity exchange
 requires a new operator probe. A change of EPS boot clears all samples.
-After loss, repeat discovery, HELLO and identification. Keep any same-boot
-history ineligible until a new report arrives.
+After suspension, use `probe eps` and repeat HELLO and identification.
+If the same boot had a previous report, the first matched health reply
+sets a new baseline for all three counters. Keep the prior raw sample
+and timestamp as history with `fresh=0`. Only a subsequent advancing
+controller report restores live transport. Each sensor must independently
+advance and pass its checks before its readings can be valid. Allow for
+the slower U6 conversion. This recovers after gaps of 32768 updates or
+more. Ordinary discovery during a healthy session never resets counters.
+
+The offline peer times the entire exchange from the first request
+fragment. It schedules a reply only if the last frame falls strictly
+before 250 ms. It drops requests during a reply, including duplicates,
+and reserves 2 ms between frames. An exact duplicate after the route
+is free returns the cached bytes. A late or overlapping request cannot
+change identity, the report counter or the cached reply.
 
 ## Proposed response layout
 
@@ -65,11 +78,25 @@ each counter on new evidence, including the first valid measurement
 after unavailable data. Sequence advances of 1–32767 are forward modulo
 65536. A repeated or older controller report cannot refresh the exchange.
 
+For a given valid U7 sequence, byte 7 and bytes 30–55 are fixed. For a
+given valid U6 conversion, bytes 78–91 are fixed. A contradictory repeat
+disqualifies that source until a newer valid sample arrives. The original
+values are historical. The UART counts conflicting reports per source
+and shows the latest disputed U7 status words separately. Treat those
+words as evidence to investigate. A failed read cannot establish a new
+measurement by returning placeholder bytes.
+
+U6 status and configuration (62–77 and 92–95) may change between ADC
+conversions. Show them with the current read age only after a successful
+PEC check and a bounded read time. Suppress the status line for an older
+conversion, failed read or expired read age. An older conversion cannot
+replace the saved ADC values, status words, PEC result or read time.
+
 ## Interpret the UART snapshot
 
 Use `status` or observe the approximately 1 Hz snapshots after discovery.
 `live=1` means a current exchange. Check each source separately. A failed
-poll invalidates the live display immediately. The last successful exchange
+poll immediately suppresses live output and calibrated conversions. The last successful exchange
 expires at 3000 ms from validation. For each measurement, add the whole
 request-to-validation interval as a conservative transit bound, then local
 elapsed time. Expire controller and pack at 3000 ms and charger at 6500 ms.
@@ -79,8 +106,12 @@ A failed sensor leaves the other sources independently observable.
 - PC15, PA8 and PD0 are active low. Treat PB15 and PD3 as commanded
   states. Payload power, trip, contact currents, regulated rails, RBF,
   panel measurements, halt and qualified state of charge are unavailable.
-- U7 requires a commissioned, awake gauge and a healthy isolated supply
-  input. Net current is positive charging. Status words remain raw.
+- U7 requires PD3 released, PD0 high and a commissioned, awake gauge.
+  Holding PD3 low disqualifies U7 even if PD0 remains high. After release,
+  the EPS must check the interface and gauge again and take a fresh sample
+  before reporting valid with a new sequence. A reread of the disabled
+  interval cannot restore validity. Net current is positive charging.
+  Status words remain raw. Discharge permission is a gauge observation.
 - U6 requires successful PEC, L40 chemistry, two detected groups and an
   active valid ADC for conversion. Current is displayed in µA and die
   temperature in milli-°C. Each 33 mΩ shunt gives ±44,424 µA at ±1000 counts.

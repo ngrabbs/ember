@@ -1,4 +1,5 @@
 #include "eps_health.h"
+#include <string.h>
 
 static uint32_t add_ms(uint32_t age, uint32_t elapsed)
 {
@@ -21,6 +22,7 @@ void d08_age(d08_health *h, uint32_t now)
     age_source(&h->controller, elapsed, EPS_STALE_MS);
     age_source(&h->pack, elapsed, PACK_STALE_MS);
     age_source(&h->charger, elapsed, CHARGER_STALE_MS);
+    if (h->charger.read_age_ms >= CHARGER_STALE_MS) h->status_valid = false;
 }
 
 bool d08_valid(const uint8_t *p, size_t size)
@@ -39,7 +41,8 @@ static bool newer(uint16_t next, uint16_t last)
 
 bool d08_new_report(const d08_health *h, const uint8_t *p)
 {
-    return h->identified && (!h->received || newer(ul_u16(p + 18), h->controller.sequence));
+    return h->identified && (!h->received || h->rebaseline ||
+                             newer(ul_u16(p + 18), h->controller.sequence));
 }
 
 static uint32_t wire_age(uint16_t age, uint32_t transit)
@@ -49,8 +52,10 @@ static uint32_t wire_age(uint16_t age, uint32_t transit)
 
 /* Readback may be recent even if the actual conversion has not advanced.
  * Never credit an older sequence or revive degraded data on a reread. */
-static bool sample(d08_source *s, bool seen, const uint8_t *p, d08_quality quality,
-                   uint32_t transit, uint32_t limit)
+typedef enum { REGRESSED, REPEATED, ADVANCED } sample_order;
+
+static sample_order sample(d08_source *s, bool seen, const uint8_t *p, d08_quality quality,
+                           uint32_t transit, uint32_t limit)
 {
     uint16_t seq = ul_u16(p);
     uint32_t age = wire_age(ul_u16(p + 2), transit);
@@ -60,17 +65,96 @@ static bool sample(d08_source *s, bool seen, const uint8_t *p, d08_quality quali
     if (seen && !newer(seq, s->sequence)) {
         if (seq != s->sequence) {
             s->quality = D08_UNQUALIFIED;
-            return false;
+            return REGRESSED;
         }
         if (s->age_ms < age) s->age_ms = age;
         s->read_age_ms = read;
         if (quality != D08_VALID) s->quality = quality;
         age_source(s, 0, limit);
-        return false;
+        return REPEATED;
     }
     *s = (d08_source){seq, age, read, quality};
     age_source(s, 0, limit);
-    return true;
+    return ADVANCED;
+}
+
+static d08_pack unpack_gauge(const uint8_t *p)
+{
+    return (d08_pack){
+        .pack_mv = ul_u16(p + 30), .group_mv = {ul_u16(p + 32), ul_u16(p + 34)},
+        .net_ma = (int16_t)ul_u16(p + 36),
+        .ts_dC = {(int16_t)ul_u16(p + 38), (int16_t)ul_u16(p + 40)},
+        .battery = ul_u16(p + 42), .safety = ul_u32(p + 44),
+        .permanent = ul_u32(p + 48), .operation = ul_u32(p + 52)
+    };
+}
+
+static void accept_pack(d08_health *h, const uint8_t *p, bool seen, uint32_t transit)
+{
+    sample_order order = sample(&h->pack, seen, p + 24, p[22], transit, PACK_STALE_MS);
+    if (order == REGRESSED) return;
+    if (order == ADVANCED) {
+        h->pack_recorded = p[22] == D08_VALID;
+        memcpy(h->pack_bytes, p + 30, sizeof(h->pack_bytes));
+        h->discharge_allowed = p[7] != 0;
+        h->gauge = unpack_gauge(p);
+    } else if (h->pack_recorded && p[22] == D08_VALID &&
+               (h->discharge_allowed != (p[7] != 0) ||
+                memcmp(h->pack_bytes, p + 30, sizeof(h->pack_bytes)))) {
+        h->pack_conflicts++;
+        h->pack_conflict_seq = h->pack.sequence;
+        h->conflicting_gauge = unpack_gauge(p);
+        h->pack.quality = D08_UNQUALIFIED;
+    }
+    const unsigned required = PD3_RELEASED | BMS_HIGH | PACK_COMMISSIONED | PACK_AWAKE;
+    if (h->pack.quality == D08_VALID && (h->flags & required) != required)
+        h->pack.quality = D08_UNQUALIFIED;
+}
+
+static void accept_charger(d08_health *h, const uint8_t *p, bool seen, uint32_t transit)
+{
+    sample_order order = sample(&h->charger, seen, p + 56, p[23], transit, CHARGER_STALE_MS);
+    h->status_valid = false;
+    if (order == REGRESSED) return;
+    ltc4162_raw_t *r = &h->raw;
+    bool pec = (h->flags & CHARGER_PEC_OK) != 0;
+    h->charger_pec = pec;
+    if (order == ADVANCED) {
+        h->adc_recorded = p[23] == D08_VALID && pec;
+        memcpy(h->adc_bytes, p + 78, sizeof(h->adc_bytes));
+        r->vbat = ul_u16(p + 78);
+        r->vin = ul_u16(p + 80);
+        r->vout = ul_u16(p + 82);
+        r->ibat = ul_u16(p + 84);
+        r->iin = ul_u16(p + 86);
+        r->die_temp = ul_u16(p + 88);
+        r->thermistor_voltage = ul_u16(p + 90);
+    } else if (h->adc_recorded && p[23] == D08_VALID && pec &&
+               memcmp(h->adc_bytes, p + 78, sizeof(h->adc_bytes))) {
+        h->adc_conflicts++;
+        h->adc_conflict_seq = h->charger.sequence;
+        h->charger.quality = D08_UNQUALIFIED;
+    }
+    /* Status is tied to this read, even when the ADC has not advanced. */
+    if (!pec || p[23] == D08_READ_ERROR) {
+        if (h->charger.quality == D08_VALID) h->charger.quality = D08_READ_ERROR;
+        return;
+    }
+    h->status_valid = h->charger.read_age_ms < CHARGER_STALE_MS &&
+                      h->charger.read_age_ms <= wire_age(ul_u16(p + 58), transit);
+    r->config_bits = ul_u16(p + 62);
+    r->charger_config_bits = ul_u16(p + 64);
+    r->charger_state = ul_u16(p + 66);
+    r->charge_status = ul_u16(p + 68);
+    r->limit_alerts = ul_u16(p + 70);
+    r->charger_state_alerts = ul_u16(p + 72);
+    r->charge_status_alerts = ul_u16(p + 74);
+    r->system_status = ul_u16(p + 76);
+    r->chem_cells = ul_u16(p + 92);
+    r->telemetry_status = ul_u16(p + 94);
+    if (h->charger.quality == D08_VALID &&
+        ((r->chem_cells & 0x0f0f) != 0x0302 || !(r->telemetry_status & 1)))
+        h->charger.quality = D08_UNQUALIFIED;
 }
 
 void d08_accept(d08_health *h, const uint8_t *p, uint32_t release, uint32_t now)
@@ -92,49 +176,17 @@ void d08_accept(d08_health *h, const uint8_t *p, uint32_t release, uint32_t now)
     h->reset = ul_u32(p + 12);
     h->bus_off = ul_u16(p + 16);
 
-    bool pack_new = sample(&h->pack, h->received, p + 24, p[22], transit, PACK_STALE_MS);
-    if (pack_new) {
-        h->discharge_allowed = p[7] != 0;
-        h->gauge = (d08_pack){
-            .pack_mv = ul_u16(p + 30), .group_mv = {ul_u16(p + 32), ul_u16(p + 34)},
-            .net_ma = (int16_t)ul_u16(p + 36),
-            .ts_dC = {(int16_t)ul_u16(p + 38), (int16_t)ul_u16(p + 40)},
-            .battery = ul_u16(p + 42), .safety = ul_u32(p + 44),
-            .permanent = ul_u32(p + 48), .operation = ul_u32(p + 52)
-        };
+    /* A new same-boot session needs two observations. Its first report
+     * anchors all three counters without refreshing health or history. */
+    bool seen = h->received && !h->rebaseline;
+    accept_pack(h, p, seen, transit);
+    accept_charger(h, p, seen, transit);
+    if (h->rebaseline) {
+        h->poll_ok = h->rebaseline = false;
+        h->controller.quality = h->pack.quality = h->charger.quality = D08_UNQUALIFIED;
+        return;
     }
-    if (h->pack.quality == D08_VALID && (h->discharge_allowed != (p[7] != 0) ||
-        !(h->flags & BMS_HIGH) ||
-        !(h->flags & PACK_COMMISSIONED) || !(h->flags & PACK_AWAKE)))
-        h->pack.quality = D08_UNQUALIFIED;
-
-    /* Status words can change between ADC conversions. Retain the original
-     * measurements on a repeated sequence but show the latest status. */
-    ltc4162_raw_t *r = &h->raw;
-    if (sample(&h->charger, h->received, p + 56, p[23], transit, CHARGER_STALE_MS)) {
-        r->vbat = ul_u16(p + 78);
-        r->vin = ul_u16(p + 80);
-        r->vout = ul_u16(p + 82);
-        r->ibat = ul_u16(p + 84);
-        r->iin = ul_u16(p + 86);
-        r->die_temp = ul_u16(p + 88);
-        r->thermistor_voltage = ul_u16(p + 90);
-    }
-    r->config_bits = ul_u16(p + 62);
-    r->charger_config_bits = ul_u16(p + 64);
-    r->charger_state = ul_u16(p + 66);
-    r->charge_status = ul_u16(p + 68);
-    r->limit_alerts = ul_u16(p + 70);
-    r->charger_state_alerts = ul_u16(p + 72);
-    r->charge_status_alerts = ul_u16(p + 74);
-    r->system_status = ul_u16(p + 76);
-    r->chem_cells = ul_u16(p + 92);
-    r->telemetry_status = ul_u16(p + 94);
-    if (h->charger.quality == D08_VALID) {
-        if (!(h->flags & CHARGER_PEC_OK)) h->charger.quality = D08_READ_ERROR;
-        else if ((r->chem_cells & 0x0f0f) != 0x0302 || !(r->telemetry_status & 1))
-            h->charger.quality = D08_UNQUALIFIED;
-    }
+    h->poll_ok = true;
     h->received = true;
     h->updated = now;
     h->health_age_ms = 0;
@@ -145,10 +197,14 @@ static int32_t rounded(int32_t n, int32_t d)
     return (n < 0 ? n - d / 2 : n + d / 2) / d;
 }
 
+bool d08_live(const d08_health *h)
+{
+    return h->identified && h->received && h->poll_ok && h->health_age_ms < EPS_STALE_MS;
+}
+
 bool d08_convert(const d08_health *h, d08_readings *out)
 {
-    if (!h->received || !h->identified || h->health_age_ms >= EPS_STALE_MS ||
-        h->charger.quality != D08_VALID) return false;
+    if (!d08_live(h) || h->charger.quality != D08_VALID) return false;
     const ltc4162_raw_t *r = &h->raw;
     /* LTC4162-L40, two groups. Both 33 milliohm shunts use 1.466 uV/count.
      * The BQ gauge reports an independent, already calibrated net current. */

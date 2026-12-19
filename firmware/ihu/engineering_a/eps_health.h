@@ -23,7 +23,7 @@ typedef struct {
 
 typedef struct {
     uint8_t identity[FI_SIZE]; /* immutable for this HELLO session */
-    bool identified, received;
+    bool identified, received, poll_ok, rebaseline;
     uint32_t updated, health_age_ms;
     d08_source controller, pack, charger;
     uint8_t can_state, flags, last_result, tec, rec;
@@ -32,6 +32,13 @@ typedef struct {
     uint32_t uptime, reset;
     d08_pack gauge;
     ltc4162_raw_t raw;
+    bool status_valid, charger_pec;
+    /* Compare wire bytes, independent of struct padding and host byte order. */
+    uint8_t pack_bytes[26], adc_bytes[14];
+    bool pack_recorded, adc_recorded;
+    uint32_t pack_conflicts, adc_conflicts;
+    uint16_t pack_conflict_seq, adc_conflict_seq;
+    d08_pack conflicting_gauge;
 } d08_health;
 
 typedef struct {
@@ -42,4 +49,5 @@ void d08_age(d08_health *h, uint32_t now);
 bool d08_valid(const uint8_t *body, size_t size);
 bool d08_new_report(const d08_health *h, const uint8_t *body);
 void d08_accept(d08_health *h, const uint8_t *body, uint32_t release, uint32_t now);
+bool d08_live(const d08_health *h);
 bool d08_convert(const d08_health *h, d08_readings *out);

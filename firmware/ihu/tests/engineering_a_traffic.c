@@ -830,10 +830,178 @@ static void eps_degraded(void)
     assert(h->pack.age_ms == UINT32_MAX && h->charger.quality == D08_STALE);
 }
 
+static void eps_interface(void)
+{
+    reset(0);
+    connect(EPS);
+    ul_packet packet = health_report();
+    uint8_t *p = packet.payload;
+    d08_health *h = &s.eps;
+    d08_readings v;
+    for (unsigned sec = 0; sec <= 8; ++sec) {
+        unsigned at = sec * 1000;
+        for (unsigned i = at; i <= at + 12; ++i) tick(i);
+        packet.sender = s.tx[EPS].boot;
+        packet.request = s.tx[EPS].request;
+        ul_p16(p + 18, sec);
+        ul_p16(p + 24, sec == 6 ? 5 : sec);
+        ul_p16(p + 56, sec / 5);
+        if (sec == 1) p[3] &= ~PD3_RELEASED;
+        if (sec == 3 || sec == 7) p[3] &= ~BMS_HIGH;
+        if (sec == 4 || sec == 8) p[3] |= BMS_HIGH;
+        if (sec == 6) p[3] |= PD3_RELEASED; /* old U7 sample */
+        feed(EPS, &packet, at + 80, 0);
+        assert(d08_live(h) && h->controller.quality == D08_VALID && d08_convert(h, &v));
+        assert(h->pack.quality == (sec == 0 || sec == 8 ? D08_VALID : D08_UNQUALIFIED));
+        assert(!(h->flags & PB15_ON) && !h->pack_conflicts);
+    }
+}
+
+static void eps_immutable(void)
+{
+    /* Mutate every immutable byte in isolation, including the status words. */
+    for (unsigned i = 7; i <= 91; ++i) {
+        if (i != 7 && (i < 30 || (i > 55 && i < 78))) continue;
+        bool pack = i < 56;
+        d08_health h = {.identified = true};
+        ul_packet pkt = health_report();
+        uint8_t *p = pkt.payload;
+        d08_accept(&h, p, 0, 80);
+        p[i] ^= 1;
+        d08_accept(&h, p, 1000, 1080);
+        assert(h.pack_conflicts == pack && h.adc_conflicts == !pack);
+        assert(h.pack.quality == (pack ? D08_UNQUALIFIED : D08_VALID));
+        assert(h.charger.quality == (pack ? D08_VALID : D08_UNQUALIFIED));
+        assert(h.pack.age_ms == 1080 && h.charger.age_ms == 1080);
+        assert(h.gauge.safety == 0x80000200 && h.gauge.permanent == 0x01020304);
+        assert(h.gauge.pack_mv == 7700 && (int16_t)h.raw.ibat == -1000);
+        if (pack) {
+            assert(h.pack_conflict_seq == UINT16_MAX);
+            assert(h.conflicting_gauge.battery == ul_u16(p + 42));
+            assert(h.conflicting_gauge.safety == ul_u32(p + 44));
+            assert(h.conflicting_gauge.permanent == ul_u32(p + 48));
+            assert(h.conflicting_gauge.operation == ul_u32(p + 52));
+        } else assert(h.adc_conflict_seq == 42);
+        p[i] ^= 1;
+        d08_accept(&h, p, 2000, 2080);
+        assert((pack ? h.pack.quality : h.charger.quality) == D08_UNQUALIFIED);
+        ul_p16(p + 24, 0);
+        ul_p16(p + 56, 43);
+        d08_accept(&h, p, 3000, 3080);
+        assert(h.pack.quality == D08_VALID && h.charger.quality == D08_VALID);
+        assert(h.pack_conflicts == pack && h.adc_conflicts == !pack);
+    }
+}
+
+static void eps_status_age(void)
+{
+    d08_health h = {.identified = true};
+    ul_packet pkt = health_report();
+    uint8_t *p = pkt.payload;
+    d08_readings v;
+    d08_accept(&h, p, 0, 80);
+    ul_p16(p + 58, 150);
+    ul_p16(p + 60, 20);
+    ul_p16(p + 70, 0x8000);
+    d08_accept(&h, p, 1000, 1080);
+    assert(h.status_valid && h.raw.limit_alerts == 0x8000 && !h.adc_conflicts);
+    assert(h.charger.read_age_ms == 100 && h.charger.age_ms == 1080 && d08_convert(&h, &v));
+    ul_p16(p + 56, 41);
+    ul_p16(p + 70, 0x1234);
+    p[3] &= ~CHARGER_PEC_OK;
+    d08_accept(&h, p, 2000, 2080);
+    assert(!h.status_valid && !d08_convert(&h, &v) && h.charger.sequence == 42);
+    assert(h.charger.read_age_ms == 1100 && h.raw.limit_alerts == 0x8000 && h.charger_pec);
+    ul_p16(p + 56, 43);
+    d08_accept(&h, p, 3000, 3080);
+    assert(!h.charger_pec && !h.status_valid && h.charger.quality == D08_READ_ERROR);
+    p[3] |= CHARGER_PEC_OK;
+    ul_p16(p + 56, 44);
+    ul_p16(p + 58, 6420);
+    d08_accept(&h, p, 4000, 4080);
+    assert(h.charger.quality == D08_STALE && h.charger.read_age_ms == 100);
+    assert(h.status_valid && h.raw.limit_alerts == 0x1234 && !d08_convert(&h, &v));
+    d08_age(&h, 10480);
+    assert(!h.status_valid && h.charger.read_age_ms == CHARGER_STALE_MS);
+    ul_p16(p + 56, 45);
+    ul_p16(p + 58, 0);
+    d08_accept(&h, p, 11000, 11080);
+    assert(!h.status_valid && h.charger.quality == D08_UNQUALIFIED);
+}
+
+static void eps_reconnect(void)
+{
+    for (unsigned step = 32767; step <= 32769; ++step) {
+        reset(0);
+        connect(EPS);
+        d08_health *h = &s.eps;
+        for (unsigned i = 0; i <= 12; ++i) tick(i);
+        ul_packet old = health_report(), pkt = old;
+        feed(EPS, &old, 80, 0);
+        uint8_t *p = pkt.payload;
+        uint16_t ctrl = h->controller.sequence + step;
+        uint16_t pack = h->pack.sequence + step;
+        uint16_t adc = h->charger.sequence + step;
+        ul_p16(p + 18, ctrl);
+        ul_p16(p + 24, pack);
+        ul_p16(p + 56, adc);
+        assert(d08_new_report(h, p) == (step == 32767));
+        d08_health copy = *h;
+        d08_accept(&copy, p, 1000, 1080);
+        assert((copy.pack.quality == D08_VALID) == (step == 32767));
+        assert((copy.charger.quality == D08_VALID) == (step == 32767));
+        d08_readings v;
+        for (unsigned sec = 1; sec <= 3; ++sec) {
+            for (unsigned i = 0; i <= 12; ++i) tick(1000 * sec + i);
+            tick(1000 * sec + 250);
+            assert(!s.peer[EPS].fresh && !d08_convert(h, &v));
+        }
+        assert(!h->identified && s.peer[EPS].needs_probe);
+        unsigned base = step * 1000;
+        tick(base - 500);
+        assert(d12_probe(&s, &n, 1, base - 300) && tick(base - 250) == DISCOVERY);
+        cf_frame ack;
+        assert(dr_respond(&last, 1, old.sender, &ack));
+        d12_push(&rx, &ack, base - 249);
+        tick(base - 249);
+        for (unsigned i = 0; i <= 10; ++i) tick(base + i);
+        answer(EPS, UL_HELLO_ACK, 0, base + 60);
+        for (unsigned i = 0; i <= 10; ++i) tick(base + 1000 + i);
+        answer(EPS, UL_FIRMWARE_INFO_ACK, FI_SIZE, base + 1060);
+        assert(h->identified && h->rebaseline && !d08_live(h));
+        for (unsigned sec = 2; sec <= 4; ++sec) {
+            unsigned at = base + sec * 1000;
+            for (unsigned i = 0; i <= 12; ++i) tick(at + i);
+            if (sec == 2) {
+                feed(EPS, &old, at + 40, 0); /* retired request */
+                assert(h->rebaseline && !s.peer[EPS].fresh);
+            }
+            pkt.request = s.tx[EPS].request;
+            if (sec == 3) {
+                feed(EPS, &pkt, at + 40, 0); /* controller has not advanced */
+                assert(!d08_live(h) && !s.peer[EPS].fresh);
+                ul_p16(p + 24, pack + 1);
+            }
+            if (sec == 4) ul_p16(p + 56, adc + 1);
+            ul_p16(p + 18, ctrl + sec - 2);
+            feed(EPS, &pkt, at + 80, 0);
+            assert(!h->rebaseline && s.peer[EPS].fresh == (sec >= 3));
+            assert(s.peer[EPS].latest.request == (sec == 2 ? old.request : pkt.request));
+            assert((h->pack.quality == D08_VALID) == (sec >= 3));
+            assert(d08_convert(h, &v) == (sec == 4));
+        }
+    }
+}
+
 int main(void)
 {
     eps_integration();
     eps_degraded();
+    eps_interface();
+    eps_immutable();
+    eps_status_age();
+    eps_reconnect();
+    puts("PASS D08 isolate, conflicting repeats, status age and same-boot recovery");
     puts("PASS D08 identity, source independence, freshness, Rev B conversion and reset");
     live_deadlines();
     rediscovery();

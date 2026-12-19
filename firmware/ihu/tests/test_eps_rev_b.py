@@ -56,6 +56,47 @@ class EPSBenchTests(unittest.TestCase):
         self.assertIsNone(self.exchange(Packet(0xa0, 99, 99, 8, self.expected), 10000))
         self.assertIsNone(self.exchange(hello, 11000))
 
+    def identify(self):
+        self.assertTrue(self.eps.feed(0x700, self.query, 750))
+        self.assertEqual(self.exchange(Packet(1, 4096, 4096, 1)).kind, 2)
+        self.assertEqual(self.exchange(Packet(0x18, 4096, 4096, 2), 2000).kind, 0x19)
+        return Packet(0xa0, 4096, 4096, 3, self.expected)
+
+    def delayed(self, packet, start, span):
+        frames = list(fragments(packet))
+        for i, frame in enumerate(frames[:-1]):
+            self.assertFalse(self.eps.feed(0x6a0, frame, start + i * 2))
+        return self.eps.feed(0x6a0, frames[-1], start + span)
+
+    def test_whole_response_deadline(self):
+        query = self.identify()
+        for start, span in ((3000, 260), (4000, 249), (5000, 191)):
+            # Late request, late first frame, then late final frame.
+            self.assertEqual(self.delayed(query, start, span), [])
+            self.assertEqual((self.eps.last.request, self.eps.sequence), (2, 0))
+        stream = self.delayed(query, 6000, 190)
+        self.assertEqual((len(stream), stream[0][0], stream[-1][0]), (30, 6191, 6249))
+        self.assertEqual(self.eps.sequence, 1)
+        self.assertEqual(self.delayed(Packet(1, 4096, 4096, 4), 7000, 239), [])
+        self.assertTrue(self.eps.identified)
+        self.assertEqual(self.exchange(query, 8000).payload, health(1, 6190))
+
+    def test_single_reply_stream(self):
+        query = self.identify()
+        next_query = Packet(0xa0, 4096, 4096, 4, self.expected)
+        original = self.exchange(query, 3000)  # scheduled through 3071
+        self.assertIsNone(self.exchange(query, 3020))
+        self.assertIsNone(self.exchange(next_query, 3040))
+        self.assertIsNone(self.exchange(next_query, 3071))  # straddles release
+        self.assertEqual(self.exchange(query, 3100), original)
+        self.assertEqual(self.eps.sequence, 1)
+        self.assertEqual(self.exchange(next_query, 4000).payload, health(2, 4012))
+
+    def test_partial_request_expires(self):
+        query = self.identify()
+        self.assertFalse(self.eps.feed(0x6a0, next(iter(fragments(query))), 3000))
+        self.assertEqual(self.exchange(query, 3250).payload, health(1, 3262))
+
     def test_dictionary_vector(self):
         fields = SERVICE['fields']
         self.assertEqual(layout(fields).size, 96)

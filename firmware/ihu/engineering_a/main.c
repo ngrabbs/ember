@@ -73,7 +73,7 @@ static void eps_status(ea_report *report, char *text, size_t capacity)
         ul_u32(id + 24), id[0], id[1], id[2], id[3], git, report->samples[EPS]);
     output(text, size, capacity);
     d08_age(h, ihu_milliseconds());
-    if (!report->fresh[EPS] || !h->received || h->health_age_ms >= EPS_STALE_MS) {
+    if (!report->fresh[EPS] || !d08_live(h)) {
         report->fresh[EPS] = false;
         if (h->received)
             size = snprintf(text, capacity, "D08 live=0 health=historical age_ms=%" PRIu32 "\r\n",
@@ -100,6 +100,18 @@ static void eps_status(ea_report *report, char *text, size_t capacity)
     const char absent[] = "D08 unavailable=payload_readback,contact_currents,rails,rbf,panels,halt,soc\r\n";
     output(absent, sizeof(absent) - 1, sizeof(absent));
 
+    if (h->pack_conflicts) {
+        const d08_pack *g = &h->conflicting_gauge;
+        size = snprintf(text, capacity, "D08 U7_conflicts=%" PRIu32 " last_seq=%u"
+            " disputed_battery=%04x safety=%08" PRIx32 " pf=%08" PRIx32 " operation=%08" PRIx32 "\r\n",
+            h->pack_conflicts, h->pack_conflict_seq, g->battery, g->safety, g->permanent, g->operation);
+        output(text, size, capacity);
+    }
+    if (h->adc_conflicts) {
+        size = snprintf(text, capacity, "D08 U6_conflicts=%" PRIu32 " last_seq=%u\r\n",
+                        h->adc_conflicts, h->adc_conflict_seq);
+        output(text, size, capacity);
+    }
     const d08_source *s = &h->pack;
     size = snprintf(text, capacity, "D08 U7=%s seq=%u age_ms=%" PRIu32 " read_ms=%" PRIu32
         " commissioned=%u awake=%u\r\n", quality(s->quality), s->sequence,
@@ -118,9 +130,9 @@ static void eps_status(ea_report *report, char *text, size_t capacity)
     const ltc4162_raw_t *r = &h->raw;
     size = snprintf(text, capacity, "D08 U6=%s seq=%u age_ms=%" PRIu32 " read_ms=%" PRIu32
         " pec=%u\r\n", quality(s->quality), s->sequence, s->age_ms,
-        s->read_age_ms, !!(h->flags & CHARGER_PEC_OK));
+        s->read_age_ms, h->charger_pec);
     output(text, size, capacity);
-    if ((h->flags & CHARGER_PEC_OK) && s->quality != D08_READ_ERROR) {
+    if (h->status_valid) {
         size = snprintf(text, capacity, "D08 adc=%u chem_cells=%04x state=%04x status=%04x"
             " alerts=%04x,%04x,%04x sys=%04x config=%04x,%04x\r\n",
             r->telemetry_status & 1, r->chem_cells, r->charger_state, r->charge_status,

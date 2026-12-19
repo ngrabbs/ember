@@ -94,7 +94,7 @@ static void finish(d12 *s, d12_route r)
 static void suspend_peer(d12 *s, d12_route r)
 {
     if (r == PAYLOAD) finish(s, STOP);
-    if (r == EPS) s->eps.identified = false;
+    if (r == EPS) s->eps.identified = s->eps.poll_ok = false;
     finish(s, r);
     d12_peer *p = &s->peer[r];
     p->session = false;
@@ -122,6 +122,7 @@ static void fail_transaction(d12 *s, d12_route r)
     if (r != STOP && t->type == polls[r]) {
         d12_peer *p = &s->peer[r];
         p->fresh = false;
+        if (r == EPS) s->eps.poll_ok = false;
         if (t->boot_conflict || ++p->failures >= POLL_FAILURES) {
             suspend_peer(s, r);
             return;
@@ -438,6 +439,7 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
     } else if (p->type == UL_FIRMWARE_INFO_ACK) {
         memcpy(s->eps.identity, p->payload, FI_SIZE);
         s->eps.identified = true;
+        s->eps.rebaseline = s->eps.received;
     } else if (p->type == STOP_ACCEPT) {
         s->stop.outcome = ACCEPTED;
         s->stop.accepted = now;
@@ -448,7 +450,15 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
          * action exists, even for a structurally valid final report. */
         event->outcome = REPORTED;
     }
-    if (p->type == EPS_REPORT) d08_accept(&s->eps, p->payload, t->release, now);
+    if (p->type == EPS_REPORT) {
+        d08_accept(&s->eps, p->payload, t->release, now);
+        if (!s->eps.poll_ok) {
+            /* Keep the previous session's raw sample as historical only. */
+            s->stats[r].complete++;
+            finish(s, r);
+            return;
+        }
+    }
     if (p->type != UL_HELLO_ACK && p->type != UL_FIRMWARE_INFO_ACK) {
         *out = (d12_sample){.boot = p->sender, .request = p->request, .stamp = now,
                             .type = p->type, .size = (uint8_t)p->size};
