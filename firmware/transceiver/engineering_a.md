@@ -59,6 +59,11 @@ the Git revision. The CAN firmware identity alone does not encode build options.
    GP10 and GP16 stay low. Use the UART `status` command on the IHU for a snapshot.
 5. GP27 feeds 32,768-sample DMA windows at 8 kS/s. The receiver pauses sampling
    while searching each window for up to 500 ms, servicing CAN during the search.
+   After trying the preferred and measured intermediate frequencies it
+   searches in 250 Hz steps, then fills in the remaining 25 Hz offsets.
+   The 500 ms deadline can still truncate the search. The host timing
+   regression accounts for minimum SPI polling time only. Measure actual
+   search coverage on the Pico with CAN traffic present.
    It counts at most one CRC-valid DBPSK v3 envelope per window and discards
    the contents. Expect gaps between windows. There is no packet dispatch,
    automatic reply, identity burst, heartbeat or downlink.
@@ -67,18 +72,35 @@ the Git revision. The CAN firmware identity alone does not encode build options.
 historical. Both sides expire health at 3 s. The Pico measures from the first
 fragment of the last successfully answered new query. Intermediate session
 steps also expire after 3 s. A completed exact duplicate returns cached bytes
-without renewing the session. After expiry the Pico disables the outputs and
+without renewing the session. A health query with a missing or mismatched
+radio boot is discarded without replacing the cache or advancing the request
+number. After expiry the Pico disables the outputs and
 requires a fresh probe, HELLO, identity and health. A primary boot change
 observed in discovery, or a conflicting sender on the service, revokes the
 old session. A radio reboot requires a new probe. A silent reset at the far
 end can only be detected through subsequent traffic or expiry. This timeout
 does not assign any TX permission or timing.
 
-**Faults.** Lost lock, bad readback, GPIO mismatch, CAN or ADC faults latch
-the receive path off. Check the fault locally and reset under supervision.
-If CAN A cannot operate, use local diagnostics. Treat `mute_unverified` as
-unknown clock output state. GPIO and register checks alone cannot establish
-RF silence. Hardware acceptance still needs simultaneous power, GP10, clock,
+**Recovery.** The Pico accepts one new HELLO per discovery. After a missing
+or rejected HELLO acknowledgement, check the link and issue `probe radio`
+again from the authorized primary. The IHU stops trying until that probe.
+Losing CAN arbitration alone cancels the response, drops the session and
+mutes the receiver. After a failed health exchange the IHU can take three
+misses to suspend polling. Once suspended, repeat discovery and the full
+handshake. No interrupted reply is retried automatically.
+
+**Faults.** Lost lock, bad readback, GPIO mismatch, controller errors or ADC
+faults latch the receive path off. A conversion error in any captured sample
+invalidates the whole window. A clipped signal or missing packet alone does
+not trip the receiver. Check faults locally and reset under supervision.
+If a CAN abort cannot be confirmed, the Pico holds CAN A in standby.
+Use local diagnostics when CAN A is unavailable.
+
+After a fault, the Pico continues checking GP3, GP10, GP16 and the shutdown
+state of register 3 and drivers 16–18. Loss of shutdown confirmation latches
+`mute_unverified` while retaining the first fault code. Treat RF state as
+unknown until checked. GPIO and register checks alone cannot establish RF
+silence. Hardware acceptance still needs simultaneous power, GP10, clock,
 J9 and CAN captures during startup, reset, reception and loss of authority.
 Measure CAN latency, sampling gaps and decode performance on both timing profiles.
 
