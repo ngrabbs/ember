@@ -109,11 +109,11 @@ int main(void)
     ul_p16(health + 94, 1);
     uint32_t t = UINT32_MAX - 20;
     d08_accept(&s.eps, health, t, t);
-    d08_observe(&s);
+    d08_observe(&s, health);
     assert(sim_command(1, t, 1) == D08_SESSION);
     health[19]++;
     d08_accept(&s.eps, health, t, t);
-    d08_observe(&s);
+    d08_observe(&s, health);
 
     d08_release a = release();
     bool *gates[] = {&a.reviewed, &a.local_clear, &a.rbf_run, &a.rails_ok, &a.build_ok,

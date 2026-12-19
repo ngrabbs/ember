@@ -196,11 +196,11 @@ boot updates inventory without interrupting a healthy session, STOP or a
 camera job. A changed boot invalidates the session and sample and marks
 unfinished work unknown.
 
-**Session recovery.** If radio or payload HELLO fails, repeat the affected probe after
-checking the link. The Pico may already have consumed the one HELLO allowed
-by discovery. Failed firmware identity on any peer also requires a new
-probe. A failed poll clears that peer’s `fresh` flag. A failed payload
-poll blocks new payload commands. Suspend the session after three consecutive
+**Session recovery.** If HELLO or firmware identity fails on any peer,
+check the link and repeat the affected probe. The peer may have consumed
+its one HELLO even if the IHU missed the acknowledgement. A failed poll
+clears that peer’s `fresh` flag. A failed payload poll blocks new payload
+commands. Suspend the session after three consecutive
 failed polls (a provisional bench setting), or if an otherwise matching
 poll reply identifies a different boot and the expected peer fails to
 complete that poll. A stray reply cannot install a boot. Healthy peers

@@ -52,7 +52,22 @@ void d08_lost(d12 *s)
     }
 }
 
-void d08_observe(d12 *s)
+/* Check the current A1 itself. The health decoder deliberately preserves
+ * earlier sensor values on a conflicting repeat or regressed sequence.
+ * An aged conversion alone is not evidence of a fault. */
+static bool cycle_intact(const d08_power *p, const d08_health *h, const uint8_t *report)
+{
+    const unsigned good = PB15_ON | SRC_HIGH | ALERT_HIGH | BMS_HIGH;
+    return p->cycle && h->bus_off == p->cycle_bus_off && (h->flags & good) == good &&
+           (report[22] != D08_VALID || report[7]) &&
+           /* U7 battery, safety, permanent fault and operation status */
+           !ul_u16(report + 42) && !ul_u32(report + 44) &&
+           !ul_u32(report + 48) && !ul_u32(report + 52) &&
+           /* U6 limit, charger state and charge status alerts */
+           !ul_u16(report + 70) && !ul_u16(report + 72) && !ul_u16(report + 74);
+}
+
+void d08_observe(d12 *s, const uint8_t report[D08_SIZE])
 {
     d08_power *p = &s->power;
     if (!controller(&s->eps)) {
@@ -63,8 +78,7 @@ void d08_observe(d12 *s)
      * d08_new_report. A conflicting command state destroys cycle evidence. */
     p->synced = p->baseline;
     p->baseline = true;
-    const unsigned good = SRC_HIGH | ALERT_HIGH | BMS_HIGH;
-    if (!(s->eps.flags & PB15_ON) || (s->eps.flags & good) != good)
+    if (!cycle_intact(p, &s->eps, report))
         p->cycle = p->stop_request = 0;
 }
 
@@ -96,7 +110,8 @@ static d08_reason check(const d12 *s, const ea_node *n, uint8_t target,
     }
 
     const d12_event *e = &s->stop;
-    if (!s->stopping || !n->payload_ready || !p->cycle || !p->stop_request ||
+    if (!s->stopping || !n->payload_ready || !p->stop_request ||
+        !cycle_intact(p, &h, peer->latest.data) ||
         e->outcome != REPORTED || !e->simulated || e->request != p->stop_request ||
         e->boot != s->peer[PAYLOAD].inventory.boot || !s->peer[PAYLOAD].session ||
         e->reply.type != STOP_SAVED || e->reply.request != e->request || e->reply.boot != e->boot ||
@@ -153,6 +168,7 @@ void d08_complete(d12 *s, const ul_packet *reply, uint32_t now)
     else s->stats[EPS].rejected++;
     p->stop_request = 0;
     p->cycle = applied && p->target == D08_ON ? e->request : 0;
+    if (p->cycle) p->cycle_bus_off = s->eps.bus_off;
     /* Await a new A1 before another decision. A3 is historical evidence. */
     p->synced = false;
 }

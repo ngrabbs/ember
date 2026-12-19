@@ -42,8 +42,17 @@ valid pack and group voltages, signed net current and both temperatures.
 With external input check U6 status, PEC, configuration, ADC and limits.
 The sole ADC exception requires a confirmed battery-only mode on both sides,
 current U6 communications, unavailable conversions and the ADC inactive.
-The simulator accepts only its known synthetic status and configuration
-words. Real register masks, calibration and source-mode evidence need review.
+The source selected for the one-use ON release must match both the last
+A1 observation and the local source at the end of A2. After a source change,
+obtain a fresh A1 and a new release, even if the source changed back.
+
+The EPS model tracks U7 samples and U6 conversions independently. A repeated
+sequence must retain its values and age by at least the elapsed time. A
+regression, contradictory repeat or invalid sample requires a new conversion.
+Forward steps of 1–32767 count as new, including wrap from 65535 to 0.
+A new U6 status read cannot refresh an old ADC conversion. The simulator
+accepts only its known synthetic status and configuration words. Real
+register masks, calibration and source-mode evidence need review.
 
 ## Provisional wire contract
 
@@ -82,6 +91,11 @@ authority, local clearance and source qualification before enabling writes.
 
 ## Failure and recovery
 
+- A newer valid boot of the configured primary retires the old session,
+  partial request, clearance, releases and cached results immediately.
+  Keep the commanded state. If busy, skip the discovery reply and require
+  a fresh probe with a higher nonce. Only a successful HELLO permits identification.
+  After a missed HELLO acknowledgement, explicitly repeat `probe eps`.
 - Cache the last switch result independently of polls. An identical duplicate
   in the session returns the historical result without changing the command.
   Reject reuse with changed contents. Keep current state in A1.
@@ -92,8 +106,14 @@ authority, local clearance and source qualification before enabling writes.
   outcome. A high command cannot reconstruct an old shutdown authorization.
 - A lost session, authority change, failed EPS poll or invalid controller
   cancels the cycle evidence. Queued or stale replies cannot rearm it.
-  Stale telemetry alone never turns power off. Missing A6 or a failed
-  shutdown requires operator intervention. Independent protection remains local.
+- Both endpoints revoke normal OFF on any change in the bus-off count
+  since ON, an asserted fault input, valid denial of discharge, blocking
+  U7 status or U6 alert. Check each A1, including conflicting readings,
+  and recheck locally at OFF. A later healthy report cannot restore the
+  cycle. An unchanged historical count and aged sensor conversions alone
+  do not cancel a valid shutdown. Stale telemetry never turns power off.
+  Missing A6 or a failed shutdown requires operator intervention.
+  Independent protection remains local.
 - `D07_FINAL_MS` bounds waiting for A6. The separate post-A6 delay defaults
   to unset. Neither interval is qualified on hardware.
 

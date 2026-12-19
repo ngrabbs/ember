@@ -191,6 +191,19 @@ static void discovery(void)
     tick(2752);
     assert(s.peer[EPS].inventory.boot == 43 && !s.peer[EPS].session && !s.eps.identified);
     assert(tick(3000) == EPS && s.tx[EPS].type == UL_HELLO);
+    for (unsigned i = 3001; i <= 3010; ++i) tick(i);
+    assert(s.tx[EPS].phase == WAIT_REPLY);
+    /* A lost ACK also suspends the read-only target until a fresh probe. */
+    assert(tick(3250) == ROUTES && s.peer[EPS].needs_probe);
+    assert(tick(4000) == ROUTES && !s.peer[EPS].session);
+    assert(d12_probe(&s, &n, 1, 4751) && tick(4751) == DISCOVERY);
+    assert(dr_respond(&last, 1, 43, &f));
+    d12_push(&rx, &f, 4752);
+    tick(4752);
+    for (unsigned i = 5000; i <= 5010; ++i) tick(i);
+    assert(s.tx[EPS].type == UL_HELLO && s.tx[EPS].phase == WAIT_REPLY);
+    answer(EPS, UL_HELLO_ACK, 0, 5011);
+    assert(s.peer[EPS].session && !s.eps.identified && !s.peer[EPS].fresh);
 
     reset(UINT32_MAX - 749);
     assert(d12_probe(&s, &n, 2, UINT32_MAX));

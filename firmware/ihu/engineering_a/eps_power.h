@@ -27,7 +27,7 @@ typedef struct {
     uint32_t ticket, cycle, stop_request, last_payload_boot;
     uint32_t cut_delay_ms; /* zero disables OFF, set only by the host fixture */
     bool baseline, synced, uncertain;
-    uint16_t sequence;
+    uint16_t sequence, cycle_bus_off;
     uint8_t target;
     d08_release release;
 } d08_power;

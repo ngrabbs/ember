@@ -126,7 +126,7 @@ d08_reason d08_request(d12 *s, const ea_node *n, uint8_t target,
                        const d08_release *release, uint32_t now);
 bool d08_recorded(d12 *s, uint32_t request);
 bool d08_admissible(const d12 *s, const ea_node *n, uint32_t now);
-void d08_observe(d12 *s);
+void d08_observe(d12 *s, const uint8_t report[D08_SIZE]);
 void d08_lost(d12 *s);
 void d08_complete(d12 *s, const ul_packet *reply, uint32_t now);
 #endif

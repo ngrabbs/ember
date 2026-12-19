@@ -132,8 +132,7 @@ static void fail_transaction(d12 *s, d12_route r)
     }
     if (r == EPS && t->type == EPS_HEALTH) d08_lost(s);
 #endif
-    if (((r == RADIO || r == PAYLOAD) && t->type == UL_HELLO) ||
-        t->type == UL_FIRMWARE_INFO) {
+    if (t->type == UL_HELLO || t->type == UL_FIRMWARE_INFO) {
         /* The peer may have consumed its one HELLO even if we missed
          * the ACK. Require explicit discovery before starting over. */
         suspend_peer(s, r);
@@ -553,7 +552,7 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
     if (p->type == EPS_REPORT) {
         d08_accept(&s->eps, p->payload, t->release, now);
 #ifdef D08_POWER_SIM
-        d08_observe(s);
+        d08_observe(s, p->payload);
 #endif
         if (!s->eps.poll_ok) {
             /* Keep the previous session's raw sample as historical only. */
