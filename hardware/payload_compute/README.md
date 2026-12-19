@@ -18,7 +18,7 @@ The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.m
 
 - **Routing** — KiCad 10.0.0 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
 - **Schematic** — KiCad 10.0.0 ERC found zero errors and zero warnings across 18 sheets. The [schematic review](#schematic-review) records the terminal models and wiring checks.
-- **3D assembly** — All 149 fitted references appear in the [STEP assembly review](Models.md). J2, U6, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. The [ground prototype manufacturing package](review/ground-prototype/README.md) uses this revision. J2 is hand-installed. The partial factory quote omits seven required placements per board.
+- **3D assembly** — All 149 fitted references appear in the [STEP assembly review](Models.md). J2, U6, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. The [ground prototype manufacturing package](review/ground-prototype/README.md) uses this revision. J2 is hand-installed. Check the selected BOM and all 148 factory placements per board before ordering.
 - **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
 
 ### Schematic review
