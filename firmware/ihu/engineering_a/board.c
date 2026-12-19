@@ -236,7 +236,8 @@ static bool read_only(const ea_node *n, d12_route r, const cf_frame *f)
     if (r >= DISCOVERY) return r == DISCOVERY && ea_allowed(n, f);
     uint8_t type = traffic.tx[r].type;
     switch (r) {
-    case EPS: return f->id == EPS_TX && (type == UL_HELLO || type == EPS_HEALTH);
+    case EPS: return f->id == EPS_TX && (type == UL_HELLO || type == UL_FIRMWARE_INFO ||
+                                         (type == EPS_HEALTH && traffic.eps.identified));
     case RADIO: return f->id == CF_IHU_ID && (type == UL_HELLO || type == RADIO_HEALTH);
     case PAYLOAD: return n->payload_ready && f->id == CF_PAYLOAD_REQUEST_ID &&
                          (type == UL_HELLO || type == PL_STATUS);
@@ -340,6 +341,11 @@ void ea_poll(ea_node *n, uint32_t now)
     }
 }
 
+bool ea_eps_selected(void)
+{
+    return traffic.peer[EPS].inventory.seen;
+}
+
 void ea_snapshot(ea_report *report)
 {
     memcpy(report->stats, traffic.stats, sizeof(report->stats));
@@ -355,4 +361,5 @@ void ea_snapshot(ea_report *report)
     report->routine_excess = traffic.routine.excess;
     report->burst_excess = traffic.burst.excess;
     report->queued = traffic.probe;
+    report->eps = traffic.eps;
 }

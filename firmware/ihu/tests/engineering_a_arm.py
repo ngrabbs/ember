@@ -14,8 +14,9 @@ from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_R0, UC_AR
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engineering_a'))
 from provision import Assignment, uid
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'payload'))
-from protocol import Packet, fragments
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from firmware.payload.protocol import Packet, fragments
+from firmware.eps.bench import BenchEPS, health
 
 # STM32G0B1 register offsets and masks from the pinned CMSIS device header.
 GPIOA, GPIOB = 0x50000000, 0x50000400
@@ -197,7 +198,7 @@ def check_console(image, symbols, pair):
             assert board.get(TXBAR) == (1 if node == 'A' else 0)
 
 
-def check_traffic(image, symbols, pair):
+def check_traffic(image, symbols, pair, snapshot_size):
     def primary():
         board = Board(image, symbols, pair.a, pair.record('A'))
         board.call('ea_board_start')
@@ -299,7 +300,7 @@ def check_traffic(image, symbols, pair):
         assert packet.kind == kind and packet.sender == packet.origin == 0x1000
         return packet
 
-    def handshake(board, at, boot):
+    def handshake(board, at, boot, historical=0):
         board.call('ea_poll', at)
         assert board.get(TXBAR) and board.get(TX) >> 18 == 0x700
         board.put(TXBTO, 1)
@@ -313,75 +314,190 @@ def check_traffic(image, symbols, pair):
             board.call('ea_poll', t)
         assert report(board)['boot'] == boot and not report(board)['fresh']
 
-    for arrival, sampled in [(2249, 2249), (2250, 2250), (2250, 2249)]:
+        packet = request(board, at + 1250, 0x18, 6)
+        assert not packet.payload
+        identity = struct.pack('>BBBB20sII', 1, 2, 3, 0, bytes(range(20)), boot, 100)
+        for i, f in enumerate(fragments(Packet(0x19, boot, packet.origin, packet.request, identity))):
+            t = at + 1270 + 2 * i
+            incoming(board, F0, RX0, 0x6a1, f, t)
+            board.call('ea_poll', t)
+        assert not report(board)['fresh'] and report(board)['sample'] == historical
+
+    # Drive the linked HAL from the offline peer using the actual transmit
+    # elements. No manually injected discovery, identity or health bodies.
+    board, peer = primary(), BenchEPS()
+    pending = {}
+    outgoing = []
+    board.put(TXBTO, 1)
+    for start, length in ((750, 4), (1000, 40), (2000, 65), (3000, 100)):
+        for t in range(start, start + length):
+            if t in pending:
+                route, data = pending.pop(t)
+                incoming(board, F0, RX0, route, data, t)
+            board.put(TXBAR, 0)
+            board.call('ea_poll', t)
+            if board.get(TXBAR):
+                route = board.get(TX) >> 18
+                size = board.get(TX + 4) >> 16 & 15
+                data = bytes(board.cpu.mem_read(TX + 8, size))
+                outgoing.append((route, data))
+                for arrival, reply_id, frame in peer.feed(route, data, t):
+                    assert arrival not in pending
+                    pending[arrival] = reply_id, frame
+        assert not pending
+        assert report(board)['fresh'] == (start == 3000)
+    assert [i for i, _ in outgoing] == [0x700] + [0x6a0] * 19
+    assert report(board)['sample'] == 3 and report(board)['complete'] == 3
+    # ea_report.eps follows the existing 407-byte snapshot, word aligned.
+    dest = 0x20019800
+    assert board.call('d08_convert', dest, arg0=0x20019000 + 408)
+    assert struct.unpack('<6i', board.cpu.mem_read(dest, 24)) == (
+        9894, 7769, 7696, 44424, -44424, 25850)
+    print('PASS D08 linked HAL discovery, identity, 7 + 30 frames and Rev B conversion')
+
+    def serial(board):
+        # Exercise the real publisher and formatter. Substitute queue transport,
+        # stack watermark and UART writes at the function boundaries.
+        saved, lines, hooks = [], [], []
+
+        def hook(cpu, address, size, user):
+            a, b = cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_R1)
+            if address == symbols['xQueueGenericSend']:
+                saved.append(bytes(cpu.mem_read(b, snapshot_size)))
+            elif address == symbols['xQueueReceive']:
+                if not saved:
+                    cpu.reg_write(UC_ARM_REG_PC, RETURN | 1)
+                    return
+                cpu.mem_write(b, saved.pop())
+            elif address == symbols['output']:
+                lines.append(bytes(cpu.mem_read(a, b)).decode())
+            cpu.reg_write(UC_ARM_REG_R0, 1)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        for name in ('xQueueGenericSend', 'xQueueReceive', 'uxTaskGetStackHighWaterMark', 'output'):
+            addr = symbols[name]
+            hooks.append(board.cpu.hook_add(UC_HOOK_CODE, hook, begin=addr, end=addr))
+        board.call('publish')
+        board.call('diagnostics')
+        for h in hooks:
+            board.cpu.hook_del(h)
+        return ''.join(lines)
+
+    def observe(board, at, body):
+        p = request(board, at, 0xa0, 7)
+        for i, f in enumerate(fragments(Packet(0xa1, 42, p.origin, p.request, body))):
+            t = at + 30 + 2 * i
+            incoming(board, F0, RX0, 0x6a1, f, t)
+            board.call('ea_poll', t)
+        return serial(board)
+
+    board = primary()
+    handshake(board, 750, 42)
+    out = observe(board, 3000, health(1, 3012, levels=0xe7))
+    assert 'PD3_released=0' in out and 'bms_fault=0' in out and 'U7=unqualified' in out
+    assert 'discharge_allowed=' not in out and 'U6=valid' in out and 'PB15_cmd=0' in out
+    out = observe(board, 4000, health(2, 4012, pack_sequence=3, pack_age_ms=1012))
+    assert 'U7=unqualified' in out and 'pack_mv=' not in out
+    out = observe(board, 5000, health(3, 5012))
+    assert 'U7=valid' in out and 'discharge_allowed=1' in out
+    out = observe(board, 6000, health(4, 6012, pack_sequence=5, pack_age_ms=1012,
+                                      safety_status=256, pf_status=32, pack_mv=7100, raw_ibat=1000))
+    assert 'U7_conflicts=1 last_seq=5' in out and 'safety=00000100 pf=00000020' in out
+    assert 'U6_conflicts=1 last_seq=1' in out and 'U6=unqualified' in out
+    assert 'U7=unqualified' in out and 'pack_mv=' not in out and 'ibat_ua=' not in out
+    out = observe(board, 7000, health(5, 7012, charger_sequence=0, raw_limit_alerts=0x8000))
+    assert 'U6=unqualified seq=1' in out and 'alerts=' not in out
+    out = observe(board, 8000, health(6, 8012, raw_limit_alerts=0x4000, charger_read_ms=20))
+    assert 'read_ms=108 pec=1' in out and 'alerts=4000,' in out and 'ibat_ua=' not in out
+    for at in (9000, 10000, 11000):
+        request(board, at, 0xa0, 7)
+        board.call('ea_poll', at + 250)
+        if at == 9000:
+            out = serial(board)
+            assert 'health=historical' in out and 'ibat_ua=' not in out
+    assert not report(board)['boot']
+    base = 32770000
+    board.call('ea_poll', base)
+    assert board.call('ea_send_probe', 1, base + 10)
+    handshake(board, base + 750, 42, historical=8)
+    out = observe(board, base + 3000, health(32774, base + 3012))
+    assert 'health=historical' in out and 'pack_mv=' not in out
+    out = observe(board, base + 4000, health(32775, base + 4012))
+    assert 'D08 live=1' in out and 'U7=valid' in out and 'U6=unqualified' in out
+    out = observe(board, base + 5000, health(32776, base + 5012))
+    assert 'U6=valid' in out and 'ibat_ua=-44424' in out
+    print('PASS D08 linked UART isolation, conflicting data, status age and same-boot recovery')
+
+    for arrival, sampled in [(3249, 3249), (3250, 3250), (3250, 3249)]:
         board = primary()
         handshake(board, 750, 42)
-        p = request(board, 2000, 0xa0, 7)
+        p = request(board, 3000, 0xa0, 7)
         assert p.payload == (42).to_bytes(4, 'big')
-        frames = list(fragments(Packet(0xa1, 42, p.origin, p.request, bytes(96))))
+        frames = list(fragments(Packet(0xa1, 42, p.origin, p.request, health(1, 3000))))
         assert len(frames) == 30
         for i, f in enumerate(frames[:-1]):
-            t = 2191 + 2 * i
+            t = 3191 + 2 * i
             incoming(board, F0, RX0, 0x6a1, f, t)
             board.call('ea_poll', t)
         incoming(board, F0, RX0, 0x6a1, frames[-1], arrival)
         board.call('ea_poll', sampled, live_ms=arrival)
         stats = report(board)
-        assert stats['fresh'] == (arrival < 2250)
-        assert stats['stamp'] == (2249 if arrival < 2250 else 0)
-        assert stats['missed'] == (arrival >= 2250)
-        if arrival < 2250:
+        assert stats['fresh'] == (arrival < 3250)
+        assert stats['stamp'] == (3249 if arrival < 3250 else 0)
+        assert stats['missed'] == (arrival >= 3250)
+        if arrival < 3250:
             # A changed boot cannot authorize itself. Its matching error
             # does not refresh the old report or keep the old session live.
-            p = request(board, 3000, 0xa0, 7)
+            p = request(board, 4000, 0xa0, 7)
             for i, f in enumerate(fragments(Packet(0x7f, 43, p.origin, p.request, bytes([3])))):
-                t = 3030 + 2 * i
+                t = 4030 + 2 * i
                 incoming(board, F0, RX0, 0x6a1, f, t)
                 board.call('ea_poll', t)
-            board.call('ea_poll', 3250)
+            board.call('ea_poll', 4250)
             stats = report(board)
-            assert stats['stamp'] == 2249 and not stats['fresh'] and not stats['boot']
+            assert stats['stamp'] == 3249 and not stats['fresh'] and not stats['boot']
             board.put(TXBAR, 0)
-            board.call('ea_poll', 4000)
+            board.call('ea_poll', 5000)
             assert not board.get(TXBAR)
-            assert board.call('ea_send_probe', 1, 4010)
-            handshake(board, 4750, 43)
+            assert board.call('ea_send_probe', 1, 5010)
+            handshake(board, 5750, 43)
 
     for result in ('cancelled', 'late', 'wedged', 'unverified'):
         board = primary()
         handshake(board, 750, 42)
-        board.call('ea_poll', 2000)
+        board.call('ea_poll', 3000)
         board.put(TXBRP, 1)
         board.put(TXBTO, 0)
         board.put(TXBAR, 0)
-        board.call('ea_poll', 2049)
+        board.call('ea_poll', 3049)
         assert not board.get(TXBCR)
-        board.call('ea_poll', 2050)
+        board.call('ea_poll', 3050)
         assert board.get(TXBCR) == 1 and not board.get(TXBAR)
         if result != 'wedged':
             board.put(TXBRP, 0)
             board.put(TXBCF, int(result == 'cancelled'))
             board.put(TXBTO, int(result == 'late'))
-        board.call('ea_poll', 2052 if result == 'wedged' else 2051)
+        board.call('ea_poll', 3052 if result == 'wedged' else 3051)
         if result in ('wedged', 'unverified'):
             board.assert_silent()
         else:
             stats = report(board)
-            assert stats['missed'] == 1 and stats['sent'] == 6 + (result == 'late')
+            assert stats['missed'] == 1 and stats['sent'] == 12 + (result == 'late')
             assert not board.get(TXBAR)
             # Model successful completions for the next, independent poll.
             board.put(TXBCF, 0)
             board.put(TXBTO, 1)
-            p = request(board, 3000, 0xa0, 7)
-            assert p.request == 3  # no replay of request 2
+            p = request(board, 4000, 0xa0, 7)
+            assert p.request == 4  # no replay of request 3
     print('PASS live TIM2 deadlines, session suspension, re-probe and verified TX cancellation')
     print('PASS D12 idle admission, STOP filter, IRQ, discovery completion and EPS deadline')
 
 
 def check(directory):
     elf = directory / 'ihu-engineering-a.elf'
-    lines = subprocess.check_output(['arm-none-eabi-nm', elf], text=True).splitlines()
-    symbols = {parts[2]: int(parts[0], 16) for parts in map(str.split, lines) if len(parts) == 3}
+    lines = subprocess.check_output(['arm-none-eabi-nm', '-S', elf], text=True).splitlines()
+    symbols = {parts[-1]: int(parts[0], 16) for parts in map(str.split, lines) if len(parts) >= 3}
+    snapshot_size = next(int(line.split()[1], 16) for line in lines if line.endswith(' snapshot_data'))
     image = elf.with_suffix('.bin').read_bytes()
     assert len(image) <= 492 * 1024
     assert symbols['_assignment'] == 0x0807b000 and symbols['_journal'] == 0x0807c000
@@ -424,7 +540,7 @@ def check(directory):
         board.assert_silent()
     check_flash(image, symbols, pair)
     check_console(image, symbols, pair)
-    check_traffic(image, symbols, pair)
+    check_traffic(image, symbols, pair, snapshot_size)
     print('PASS flash banks, NMI lockout, role history and damaged UART lines')
     print('PASS Engineering A ARM startup, pin ordering, role transfer and fault inhibition')
 

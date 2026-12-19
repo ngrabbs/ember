@@ -21,7 +21,7 @@ set(linker_script "${board}/stm32g0b1.ld")
 if(IHU_TARGET STREQUAL "engineering_a")
     set(image ihu-engineering-a)
     set(application engineering_a/main.c engineering_a/board.c engineering_a/authority.c
-        engineering_a/traffic.c)
+        engineering_a/traffic.c engineering_a/eps_health.c)
     set(peripheral flash)
 else()
     set(image ihu-lc3103)

@@ -45,6 +45,111 @@ static void output(const char *text, int size, size_t capacity)
     }
 }
 
+static const char *quality(d08_quality q)
+{
+    static const char *const names[] = {"unavailable", "valid", "unqualified", "stale", "read_error"};
+    return names[q];
+}
+
+/* Format only the private queue copy, never the CAN owner's live state. */
+static void eps_status(ea_report *report, char *text, size_t capacity)
+{
+    d08_health *h = &report->eps;
+    if (!h->identified) {
+        const char msg[] = "D08 EPS_REV_B identity=unavailable health=unavailable\r\n";
+        output(msg, sizeof(msg) - 1, sizeof(msg));
+        return;
+    }
+    const uint8_t *id = h->identity;
+    char git[41];
+    for (unsigned i = 0; i < 20; ++i) {
+        static const char hex[] = "0123456789abcdef";
+        git[2*i] = hex[id[4+i] >> 4];
+        git[2*i+1] = hex[id[4+i] & 15];
+    }
+    git[40] = 0;
+    int size = snprintf(text, capacity, "D08 EPS_REV_B boot=%" PRIu32
+        " fw=%u.%u.%u dirty=%u git=%s sample=%" PRIu32 "\r\n",
+        ul_u32(id + 24), id[0], id[1], id[2], id[3], git, report->samples[EPS]);
+    output(text, size, capacity);
+    d08_age(h, ihu_milliseconds());
+    if (!report->fresh[EPS] || !d08_live(h)) {
+        report->fresh[EPS] = false;
+        if (h->received)
+            size = snprintf(text, capacity, "D08 live=0 health=historical age_ms=%" PRIu32 "\r\n",
+                            h->health_age_ms);
+        else size = snprintf(text, capacity, "D08 live=0 health=unavailable\r\n");
+        output(text, size, capacity);
+        return;
+    }
+    const d08_source *c = &h->controller;
+    size = snprintf(text, capacity, "D08 live=1 age_ms=%" PRIu32 " controller=%s seq=%u"
+        " ctrl_age_ms=%" PRIu32 " uptime_ms=%" PRIu32 " reset=%08" PRIx32
+        " can=%u tec=%u rec=%u bus_off=%u last_result=%u\r\n",
+        h->health_age_ms, quality(c->quality), c->sequence, c->age_ms, h->uptime, h->reset,
+        h->can_state, h->tec, h->rec, h->bus_off, h->last_result);
+    output(text, size, capacity);
+    if (c->quality == D08_VALID) {
+        unsigned f = h->flags;
+        size = snprintf(text, capacity, "D08 PC15=%u src_fault=%u PA8=%u charger_alert=%u"
+            " PD0=%u bms_fault=%u PB15_cmd=%u PD3_released=%u\r\n",
+            !!(f & SRC_HIGH), !(f & SRC_HIGH), !!(f & ALERT_HIGH), !(f & ALERT_HIGH),
+            !!(f & BMS_HIGH), !(f & BMS_HIGH), !!(f & PB15_ON), !!(f & PD3_RELEASED));
+        output(text, size, capacity);
+    }
+    const char absent[] = "D08 unavailable=payload_readback,contact_currents,rails,rbf,panels,halt,soc\r\n";
+    output(absent, sizeof(absent) - 1, sizeof(absent));
+
+    if (h->pack_conflicts) {
+        const d08_pack *g = &h->conflicting_gauge;
+        size = snprintf(text, capacity, "D08 U7_conflicts=%" PRIu32 " last_seq=%u"
+            " disputed_battery=%04x safety=%08" PRIx32 " pf=%08" PRIx32 " operation=%08" PRIx32 "\r\n",
+            h->pack_conflicts, h->pack_conflict_seq, g->battery, g->safety, g->permanent, g->operation);
+        output(text, size, capacity);
+    }
+    if (h->adc_conflicts) {
+        size = snprintf(text, capacity, "D08 U6_conflicts=%" PRIu32 " last_seq=%u\r\n",
+                        h->adc_conflicts, h->adc_conflict_seq);
+        output(text, size, capacity);
+    }
+    const d08_source *s = &h->pack;
+    size = snprintf(text, capacity, "D08 U7=%s seq=%u age_ms=%" PRIu32 " read_ms=%" PRIu32
+        " commissioned=%u awake=%u\r\n", quality(s->quality), s->sequence,
+        s->age_ms, s->read_age_ms, !!(h->flags & PACK_COMMISSIONED), !!(h->flags & PACK_AWAKE));
+    output(text, size, capacity);
+    if (s->quality == D08_VALID) {
+        const d08_pack *g = &h->gauge;
+        size = snprintf(text, capacity, "D08 pack_mv=%u group_mv=%u,%u net_ma=%d ts_dC=%d,%d"
+            " battery=%04x safety=%08" PRIx32 " pf=%08" PRIx32 " operation=%08" PRIx32
+            " discharge_allowed=%u\r\n", g->pack_mv, g->group_mv[0], g->group_mv[1],
+            g->net_ma, g->ts_dC[0], g->ts_dC[1], g->battery, g->safety, g->permanent,
+            g->operation, h->discharge_allowed);
+        output(text, size, capacity);
+    }
+    s = &h->charger;
+    const ltc4162_raw_t *r = &h->raw;
+    size = snprintf(text, capacity, "D08 U6=%s seq=%u age_ms=%" PRIu32 " read_ms=%" PRIu32
+        " pec=%u\r\n", quality(s->quality), s->sequence, s->age_ms,
+        s->read_age_ms, h->charger_pec);
+    output(text, size, capacity);
+    if (h->status_valid) {
+        size = snprintf(text, capacity, "D08 adc=%u chem_cells=%04x state=%04x status=%04x"
+            " alerts=%04x,%04x,%04x sys=%04x config=%04x,%04x\r\n",
+            r->telemetry_status & 1, r->chem_cells, r->charger_state, r->charge_status,
+            r->limit_alerts, r->charger_state_alerts, r->charge_status_alerts,
+            r->system_status, r->config_bits, r->charger_config_bits);
+        output(text, size, capacity);
+    }
+    d08_readings v;
+    if (d08_convert(h, &v)) {
+        size = snprintf(text, capacity, "D08 vin_mv=%" PRId32 " vout_mv=%" PRId32
+            " vbat_mv=%" PRId32 " iin_ua=%" PRId32 " ibat_ua=%" PRId32
+            " die_mc=%" PRId32 " ntc_raw=%04x\r\n",
+            v.vin_mv, v.vout_mv, v.vbat_mv, v.iin_ua, v.ibat_ua, v.die_mc, r->thermistor_voltage);
+        output(text, size, capacity);
+    }
+}
+
 static void diagnostics(void *arg)
 {
     (void)arg;
@@ -75,6 +180,7 @@ static void diagnostics(void *arg)
             (unsigned)uxTaskGetStackHighWaterMark(can_handle),
             (unsigned)uxTaskGetStackHighWaterMark(NULL));
         output(text, size, sizeof(text));
+        eps_status(&view.report, text, sizeof(text));
         size = snprintf(text, sizeof(text),
             "D12 queued=%u ready=%u peak_1s=%u peak_100ms=%u excess=%" PRIu32 "/%" PRIu32 "\r\n",
             report->queued, n.payload_ready, report->routine_peak, report->burst_peak,
@@ -113,7 +219,7 @@ static void service(void *arg)
     int byte;
     while ((byte = ihu_console_read()) >= 0) discard = byte != '\r' && byte != '\n';
     publish(&node);
-    uint32_t last_check = ihu_milliseconds();
+    uint32_t last_check = ihu_milliseconds(), last_eps = last_check;
     char line[24];
     size_t used = 0;
     for (;;) {
@@ -123,6 +229,10 @@ static void service(void *arg)
         uint8_t inventory = node.observation.state;
         uint32_t observed = node.observation.boot;
         ea_poll(&node, now);
+        if (ea_eps_selected() && now - last_eps >= PERIOD_MS) {
+            last_eps = now;
+            publish(&node);
+        }
         if (previous != node.state || pending != node.pending || inventory != node.observation.state ||
             observed != node.observation.boot) publish(&node);
         /* No command can set a role, set normal mode or submit arbitrary frames.
@@ -133,7 +243,7 @@ static void service(void *arg)
             if (c == '\n' || c == '\r') {
                 if (!discard && used) {
                     line[used] = '\0';
-                    if (!strcmp(line, "probe eps")) ea_send_probe(&node, 1, now);
+                    if (!strcmp(line, "probe eps")) ea_send_probe(&node, DR_EPS_NODE, now);
                     if (!strcmp(line, "probe radio")) ea_send_probe(&node, DR_COMMS_NODE, now);
                     if (!strcmp(line, "payload ready")) ea_payload(&node, true);
                     if (!strcmp(line, "payload unready")) ea_payload(&node, false);

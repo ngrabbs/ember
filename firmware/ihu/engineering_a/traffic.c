@@ -8,7 +8,7 @@ static const uint8_t polls[] = {0, EPS_HEALTH, RADIO_HEALTH, PL_STATUS};
 static d12_route peer_route(uint8_t node)
 {
     switch (node) {
-    case 1: return EPS;
+    case DR_EPS_NODE: return EPS;
     case DR_COMMS_NODE: return RADIO;
     case DR_PAYLOAD_NODE: return PAYLOAD;
     default: return ROUTES;
@@ -94,6 +94,7 @@ static void finish(d12 *s, d12_route r)
 static void suspend_peer(d12 *s, d12_route r)
 {
     if (r == PAYLOAD) finish(s, STOP);
+    if (r == EPS) s->eps.identified = s->eps.poll_ok = false;
     finish(s, r);
     d12_peer *p = &s->peer[r];
     p->session = false;
@@ -107,14 +108,21 @@ static void invalidate(d12 *s, d12_route r)
 {
     suspend_peer(s, r);
     s->peer[r].latest = (d12_sample){0};
+    if (r == EPS) s->eps = (d08_health){0};
 }
 
 static void fail_transaction(d12 *s, d12_route r)
 {
     const d12_transaction *t = &s->tx[r];
+    if (r == EPS && t->type == UL_FIRMWARE_INFO) {
+        /* A missing or rejected identity requires an explicit re-probe. */
+        suspend_peer(s, EPS);
+        return;
+    }
     if (r != STOP && t->type == polls[r]) {
         d12_peer *p = &s->peer[r];
         p->fresh = false;
+        if (r == EPS) s->eps.poll_ok = false;
         if (t->boot_conflict || ++p->failures >= POLL_FAILURES) {
             suspend_peer(s, r);
             return;
@@ -183,7 +191,7 @@ static bool begin(d12 *s, d12_route r, uint8_t type, uint32_t release)
         packet.size = 4;
         ul_p32(packet.payload, p->inventory.boot);
         break;
-    case UL_HELLO: case PL_STATUS: case PL_FIRE_CHECK:
+    case UL_HELLO: case UL_FIRMWARE_INFO: case PL_STATUS: case PL_FIRE_CHECK:
         break;
     default: return false; /* includes EPS switch and RF requests */
     }
@@ -250,8 +258,10 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
 {
     d12_peer *p = &s->peer[r];
     dr_age(&p->inventory, now);
-    if (r == EPS && p->fresh && now - p->latest.stamp >= EPS_STALE_MS)
-        p->fresh = false;
+    if (r == EPS) {
+        d08_age(&s->eps, now);
+        if (s->eps.health_age_ms >= EPS_STALE_MS) p->fresh = false;
+    }
     if (!due(now, p->next_poll)) return;
     uint32_t release = p->next_poll;
     uint32_t slots = 1 + (now - release) / PERIOD_MS;
@@ -260,8 +270,10 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
     if (r == PAYLOAD && (!n->payload_ready || s->stopping)) return;
     s->stats[r].skipped += slots - 1;
     release += (slots - 1) * PERIOD_MS;
+    uint8_t next = p->session ? polls[r] : UL_HELLO;
+    if (r == EPS && p->session && !s->eps.identified) next = UL_FIRMWARE_INFO;
     if (now - release >= SHORT_MS || (n->pending && peer_route(n->pending) == r) ||
-        !begin(s, r, p->session ? polls[r] : UL_HELLO, release))
+        !begin(s, r, next, release))
         s->stats[r].skipped++;
 }
 
@@ -276,6 +288,7 @@ bool d12_admissible(const d12 *s, const ea_node *n, d12_route r, uint32_t now)
     const d12_peer *p = &s->peer[r == STOP ? PAYLOAD : r];
     if ((r == PAYLOAD || r == STOP) && !n->payload_ready) return false;
     if (r == PAYLOAD && s->stopping) return false;
+    if (r == EPS && t->type == EPS_HEALTH && !s->eps.identified) return false;
     return t->phase == SENDING && !t->pending_tx && !expired(r, t, now) &&
            t->boot == p->inventory.boot && (p->session || t->type == UL_HELLO);
 }
@@ -394,7 +407,10 @@ static bool expected(const d12_transaction *t, const ul_packet *p)
     if (p->type == UL_ERROR) return p->size == 1 && p->payload[0];
     switch (t->type) {
     case UL_HELLO: return p->type == UL_HELLO_ACK && !p->size;
-    case EPS_HEALTH: return p->type == EPS_REPORT && p->size == 96;
+    case UL_FIRMWARE_INFO:
+        return p->type == UL_FIRMWARE_INFO_ACK && fi_valid(p->payload, p->size) &&
+               ul_u32(p->payload + 24) == p->sender;
+    case EPS_HEALTH: return p->type == EPS_REPORT && d08_valid(p->payload, p->size);
     case RADIO_HEALTH: return p->type == RADIO_REPORT && p->size == 32;
     case PL_STATUS: return p->type == PL_STATUS_ACK && pl_report_valid(p->payload, p->size, p->sender);
     case PL_FIRE_CHECK: return p->type == PL_FIRE_RESULT && pl_fire_valid(p->payload, p->size, t->boot);
@@ -420,6 +436,10 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
         s->peer[r].session = true;
         s->peer[r].failures = 0;
         s->peer[r].fresh = false;
+    } else if (p->type == UL_FIRMWARE_INFO_ACK) {
+        memcpy(s->eps.identity, p->payload, FI_SIZE);
+        s->eps.identified = true;
+        s->eps.rebaseline = s->eps.received;
     } else if (p->type == STOP_ACCEPT) {
         s->stop.outcome = ACCEPTED;
         s->stop.accepted = now;
@@ -430,7 +450,16 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
          * action exists, even for a structurally valid final report. */
         event->outcome = REPORTED;
     }
-    if (p->type != UL_HELLO_ACK) {
+    if (p->type == EPS_REPORT) {
+        d08_accept(&s->eps, p->payload, t->release, now);
+        if (!s->eps.poll_ok) {
+            /* Keep the previous session's raw sample as historical only. */
+            s->stats[r].complete++;
+            finish(s, r);
+            return;
+        }
+    }
+    if (p->type != UL_HELLO_ACK && p->type != UL_FIRMWARE_INFO_ACK) {
         *out = (d12_sample){.boot = p->sender, .request = p->request, .stamp = now,
                             .type = p->type, .size = (uint8_t)p->size};
         memcpy(out->data, p->payload, p->size);
@@ -506,6 +535,10 @@ static void fragment(d12 *s, const ea_node *n, d12_route r, const d12_received *
             p.origin == s->origin && p.sender == t->boot && p.request == t->request)
             stats->duplicates++;
         else stats->invalid++;
+        return;
+    }
+    if (p.type == EPS_REPORT && !d08_new_report(&s->eps, p.payload)) {
+        stats->invalid++;
         return;
     }
     uint32_t validated = current(s, now);

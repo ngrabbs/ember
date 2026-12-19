@@ -1,4 +1,4 @@
-# Engineering A IHU · D04 and D12 ground bring-up
+# Engineering A IHU · D04, D08 and D12 ground bring-up
 
 Use **one `ihu-engineering-a.bin` on both nodes** and a different assignment
 record on each. Physical A (U6) normally starts in SAFE as primary. Physical
@@ -7,8 +7,9 @@ promotes B. See the [assembly table](../../../hardware/ihu/kicad/README.md)
 and [D04](../../../docs/interfaces/electrical.md#d04-dual-ihu-command-authority).
 
 This build is for an isolated, attended bench. The primary can discover
-selected peers and schedule read-only CAN A traffic. Use simulated peers
-for the provisional reports. STOP and camera submissions are host tests
+selected peers and schedule read-only CAN A traffic. Use the
+[EPS Rev B bench profile](eps_health.md) and simulated peers for the
+provisional reports. STOP and camera submissions are host tests
 only. EPS switching, payload shutdown, automatic cuts and RF commands stay
 disabled. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
@@ -165,8 +166,8 @@ and RF output inhibited. The board starts with **no peers selected**.
 
 | UART line | Primary behavior |
 | --- | --- |
-| `status` | Show D04 identity and D12 counters. The monitor can report locally only. |
-| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. A new session requires matching discovery and HELLO before read-only polling. |
+| `status` | Show D04 identity, D08 health and D12 counters. The monitor can report locally only. |
+| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. Follow discovery with HELLO. EPS must also answer firmware identification before health polling. |
 | `payload ready` | Confirm the simulated payload is powered and ready locally. This does not switch power or send a request. |
 | `probe payload` | Request node 4 inventory only after the readiness confirmation. |
 | `payload unready` | Revoke readiness and discard the payload session. A still-pending hardware send for that node inhibits CAN until reset. |
@@ -196,10 +197,14 @@ failed polls (a provisional bench setting), or if an otherwise matching
 poll reply identifies a different boot and the expected peer fails to
 complete that poll. A stray reply cannot install a boot. Healthy peers
 keep polling. Re-probe the affected peer, even for the same boot. Require
-HELLO and a new valid status report before resuming simulated jobs.
+HELLO, EPS identification where applicable and a new valid status report
+before resuming simulated jobs. On same-boot EPS reconnection with prior
+history, the first matched report establishes a counter baseline. Wait
+for an advancing controller report and new samples from each sensor
+[as described in D08](eps_health.md#exercise-the-integration).
 Never replay interrupted work.
 
-| Peer | Request / reply IDs | Phase | After HELLO |
+| Peer | Request / reply IDs | Phase | Steady polling |
 | --- | --- | --- | --- |
 | EPS | `6A0 / 6A1` | 0 ms | `A0 / A1` with 4 / 96 body bytes |
 | Radio | `710 / 711` | 250 ms | `A8 / A9` with 4 / 32 body bytes |
@@ -212,9 +217,11 @@ with up to 128 body bytes. The four-byte requests carry the expected peer
 boot in big-endian order. Match route, token, sequence, complete envelope,
 type, size, sender boot, primary origin and full request number. A peer
 echoing an old boot cannot update a new session. Request numbers never
-wrap within a boot. HELLO is a correlation check only. **Health bodies
-are opaque test data** pending D08, D09 and dictionary review. Neither a
-sample nor a session permits an operational command.
+wrap within a boot. HELLO is a correlation check only. On EPS, use the
+next 0 ms slot for firmware identity and the following slot for health.
+Read the [provisional D08 field map and quality rules](eps_health.md)
+before interpreting UART results. Radio health remains opaque pending D09.
+Neither a sample nor a session permits an operational command.
 
 The CAN owner services independent transactions, with STOP first at each
 frame boundary and one routine transaction per peer. Poll at 1 Hz and
@@ -255,7 +262,7 @@ jobs unknown. Record UART output and investigate before a supervised reset.
 and `at_ms` is its local validation time. Zero sample means no report.
 A retained sample with `fresh=0` is historical. EPS freshness also expires
 at 3 s, independently of inventory age. The flag indicates only transport
-status. Individual sensor ages and validity still require D08 checks.
+status. Check the separate D08 controller, U7 and U6 qualities and ages.
 `ok` counts completed exchanges including HELLO. Rejects, skips, drops,
 invalid frames, suspected duplicates, errors and timeouts are separate.
 

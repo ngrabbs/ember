@@ -7,8 +7,9 @@ and exchanges commands and telemetry with the transceiver, payload, and
 Walter MCU. Choose the guide for the hardware on your bench.
 
 - **[Engineering A dual STM32](engineering_a/README.md)** uses one image and
-  separate UID records for A and B. This D04/D12 ground build supports
-  operator-selected discovery and scheduled read-only CAN A polls. STOP
+  separate UID records for A and B. This D04/D08/D12 ground build supports
+  operator-selected discovery, scheduled read-only CAN A polls and
+  [EPS Rev B health](engineering_a/eps_health.md). STOP
   and camera submission are simulated only. Bench acceptance is open.
 - **RP2040 CAN Feather** is the default target. The instructions below
   cover this board. Its recorded UHF bench build is
