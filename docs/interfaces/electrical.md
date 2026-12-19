@@ -339,7 +339,7 @@ Use the [D06 assembly](#d06-payload-carrier-qualification) with automatic cutoff
 
 **Recovery limitation.** U15 has MODE open. [TI table 8-1](https://www.ti.com/lit/ds/symlink/tps2663.pdf#page=28) allows its latch to reset on a shutdown-input cycle, undervoltage recovery or source cycling. A sag with PB15 still high can therefore defeat a software-only restart rule. Test that case under supervision. Demonstrate restart inhibition or revise the hardware before relying on unattended operation.
 
-**Implementation open.** The [Pi responder](../../firmware/payload/payload.py) lacks this stop exchange. The [device registry](../../firmware/comms_transport/device_registry.h) reserves the CAN EPS as a future device. Implement the [D08 command rules](#d08-eps-health-and-commands) and verify the [D12 STOP service](#d12-can-traffic-and-communications-capacity). Qualify the final deadline and delay separately. Verify delayed, duplicate and missing replies, write failures, a post-reply hang, bus loss, resets, trips and fault clearance.
+**Engineering A bench implementation.** The [Jetson responder and IHU procedure](../../firmware/payload/engineering_a.md) implement the two-stage [D12 STOP service](#d12-can-traffic-and-communications-capacity) with simulated poweroff by default. The legacy [Pi responder](../../firmware/payload/payload.py) remains diagnostic only for this exchange. [EPS health](../../firmware/ihu/engineering_a/eps_health.md) is read-only. The [D08 switch commands](#d08-eps-health-and-commands) and automatic cutoff remain inhibited. Qualify the final deadline and delay separately. Verify delayed, duplicate and missing replies, write failures, a post-reply hang, bus loss, resets, trips and fault clearance.
 
 ### D08 EPS health and commands
 

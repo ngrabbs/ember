@@ -7,6 +7,42 @@
   "kinds": {"command": 0, "telemetry": 1, "response": 2},
   "endpoints": {"ground": 1, "ihu": 2, "comms": 3, "payload": 4},
   "can_services": {
+    "JETSON_HEALTH": {
+      "status": "provisional bench layout",
+      "node": 4, "request_id": 1856, "reply_id": 1857,
+      "query_type": 148, "report_type": 149, "body_bytes": 28, "version": 2,
+      "states": {"IDLE": 1, "BUSY": 2, "STOPPING": 3, "FAULT": 4},
+      "flags": {"CAMERAS": 1, "STORAGE": 2, "WORKER": 4, "CAPTURE": 8,
+                "WRITES": 16, "HOT": 32, "INHIBITED": 64, "PROFILE_7W": 128,
+                "SIMULATED": 256, "STOP_CAPABLE": 512},
+      "fields": [
+        {"name": "version", "type": "u8"},
+        {"name": "node", "type": "u8"},
+        {"name": "state", "type": "u8"},
+        {"name": "detector_profile", "type": "u8"},
+        {"name": "boot", "type": "u32"},
+        {"name": "uptime_ms", "type": "u32"},
+        {"name": "flags", "type": "u32"},
+        {"name": "free_mib", "type": "u32"},
+        {"name": "completed", "type": "u32"},
+        {"name": "temp_dc", "type": "i16"},
+        {"name": "fault", "type": "u16"}
+      ]
+    },
+    "JETSON_STOP": {
+      "status": "provisional attended bench only",
+      "node": 4, "request_id": 1680, "reply_id": 1681,
+      "query_type": 164, "accept_type": 165, "saved_type": 166,
+      "request_bytes": 4, "body_bytes": 8, "version": 1,
+      "request_fields": [{"name": "boot", "type": "u32"}],
+      "flags": {"CLOSED": 1, "DRAINED": 2, "SYNCED": 4, "OFF_NEXT": 8, "SIMULATED": 128},
+      "fields": [
+        {"name": "version", "type": "u8"},
+        {"name": "flags", "type": "u8"},
+        {"name": "reserved", "type": "u16"},
+        {"name": "boot", "type": "u32"}
+      ]
+    },
     "Y24_RADIO_HEALTH": {
       "status": "provisional bench layout",
       "node": 2, "request_id": 1808, "reply_id": 1809,

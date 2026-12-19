@@ -31,7 +31,16 @@ static void connect(d12_route r)
     if (r == EPS) s.eps.identified = true;
     if (r == RADIO) s.radio.identified = true;
     s.peer[r].fresh = true; /* fixture starts after a successful status exchange */
-    if (r == PAYLOAD) d12_payload_ready(&s, &n, true);
+    if (r == PAYLOAD) {
+        d12_payload_ready(&s, &n, true);
+        s.payload.identified = true;
+        s.payload.body[0] = D07_LAYOUT;
+        s.payload.body[1] = 4;
+        s.payload.body[2] = D07_IDLE;
+        ul_p32(s.payload.body + 4, s.peer[r].inventory.boot);
+        ul_p32(s.payload.body + 12, D07_SIMULATED | D07_STOP_CAPABLE | D07_WORKER | D07_STORAGE);
+        s.peer[r].latest.stamp = s.slot - 750;
+    }
 }
 
 static bool transmit(const ea_node *node, d12_route r, const cf_frame *f)
@@ -92,9 +101,22 @@ static ul_packet response(d12_route r, uint8_t type, uint16_t size)
         p.payload[2] = D08_VALID << 2;
         ul_p16(p.payload + 18, (uint16_t)p.request);
     }
-    if (type == PL_STATUS_ACK || type == PL_FIRE_RESULT) {
+    if (type == STOP_ACCEPT || type == STOP_SAVED) {
         p.payload[0] = 1;
-        p.payload[1] = type == PL_STATUS_ACK ? 4 : 0;
+        p.payload[1] = D07_SIM_REPLY | (type == STOP_ACCEPT ? D07_CLOSED : 15);
+        ul_p32(p.payload + 4, t->boot);
+    }
+    if (type == PL_STATUS_ACK) {
+        p.payload[0] = D07_LAYOUT;
+        p.payload[1] = 4;
+        p.payload[2] = D07_IDLE;
+        ul_p32(p.payload + 4, t->boot);
+        ul_p32(p.payload + 8, p.request * 1000);
+        ul_p32(p.payload + 12, D07_SIMULATED | D07_STOP_CAPABLE | D07_WORKER | D07_STORAGE);
+    }
+    if (type == PL_FIRE_RESULT) {
+        p.payload[0] = 1;
+        p.payload[1] = 0;
         p.payload[2] = 1;
         ul_p32(p.payload + 4, t->boot);
         ul_p32(p.payload + 12, 1);
@@ -573,14 +595,17 @@ static void session_loss(void)
     answer(PAYLOAD, UL_HELLO_ACK, 0, 3520);
     assert(s.peer[PAYLOAD].session && !d12_camera(&s, &n, 3521));
     for (unsigned i = 4500; i <= 4510; ++i) tick(i);
+    assert(s.tx[PAYLOAD].type == UL_FIRMWARE_INFO);
+    answer(PAYLOAD, UL_FIRMWARE_INFO_ACK, FI_SIZE, 4520);
+    for (unsigned i = 5500; i <= 5510; ++i) tick(i);
     ul_packet retired = response(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE);
     ul_p32(retired.payload + 4, --retired.sender);
-    feed(PAYLOAD, &retired, 4515, 0);
+    feed(PAYLOAD, &retired, 5515, 0);
     assert(s.tx[PAYLOAD].boot_conflict);
-    feed(PAYLOAD, &stale, 4516, 0);
+    feed(PAYLOAD, &stale, 5516, 0);
     assert(!s.peer[PAYLOAD].fresh);
-    answer(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE, 4520);
-    assert(d12_camera(&s, &n, 4521) && s.camera.boot == stale.sender);
+    answer(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE, 5520);
+    assert(d12_camera(&s, &n, 5521) && s.camera.boot == stale.sender);
 
     reset(0);
     connect(PAYLOAD);
@@ -1117,8 +1142,119 @@ static void radio_link(void)
     assert(!s.eps.received && !s.eps.identified);
 }
 
+static void payload_stop(void)
+{
+    reset(0);
+    connect(PAYLOAD);
+    assert(!d12_stop(&s, &n, D07_STALE_MS));
+    tick(D07_STALE_MS);
+    assert(!s.peer[PAYLOAD].fresh);
+    reset(0);
+    connect(PAYLOAD);
+    s.payload.body[0] = 1;
+    assert(pl_report_valid(s.payload.body, PL_REPORT_SIZE, 0x2003) && !d12_stop(&s, &n, 1));
+    s.payload.body[0] = D07_LAYOUT;
+    s.payload.identified = false;
+    assert(!d12_stop(&s, &n, 1));
+    s.payload.identified = true;
+    ul_p32(s.payload.body + 12, D07_SIMULATED);
+    assert(!d12_stop(&s, &n, 2));
+    for (unsigned i = 500; i < 512; ++i) tick(i);
+    for (int i = 0; i < 8; ++i) {
+        ul_packet p = response(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE);
+        switch (i) {
+        case 0: ++p.payload[1]; break;
+        case 1: p.payload[2] = 7; break;
+        case 2: ++p.payload[7]; break;
+        case 3: p.payload[12] = 1; break;
+        case 4: p.payload[15] |= D07_CAPTURE; break;
+        case 5: p.payload[27] = 1; break;
+        case 6: p.payload[14] &= ~1; break;
+        case 7: --p.size; break;
+        }
+        feed(PAYLOAD, &p, 520 + i, 0);
+        assert(!s.peer[PAYLOAD].latest.request);
+    }
+    answer(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE, 531);
+    assert(s.peer[PAYLOAD].fresh && s.peer[PAYLOAD].latest.request);
+    for (unsigned i = 1500; i < 1512; ++i) tick(i);
+    ul_packet frozen = response(PAYLOAD, PL_STATUS_ACK, PL_REPORT_SIZE);
+    memcpy(frozen.payload, s.payload.body, PL_REPORT_SIZE);
+    feed(PAYLOAD, &frozen, 1520, 0);
+    tick(1750);
+    assert(!s.peer[PAYLOAD].fresh && !d12_stop(&s, &n, 1751));
+    reset(0);
+    connect(PAYLOAD);
+    n.state = EA_MONITOR;
+    assert(!d12_stop(&s, &n, 532));
+
+    for (int scenario = 0; scenario < 6; ++scenario) {
+        uint32_t start = UINT32_MAX - 100;
+        reset(start);
+        connect(PAYLOAD);
+        assert(d12_stop(&s, &n, start));
+        for (unsigned i = 0; i < 15; ++i) tick(start + i);
+        ul_packet a = response(STOP, STOP_ACCEPT, 8), b = response(STOP, STOP_SAVED, 8);
+        for (int phase = 0; phase <= 1; ++phase) {
+            for (int i = 0; i < 10; ++i) {
+                ul_packet p = phase ? b : a;
+                switch (i) {
+                case 0: ++p.sender; break;
+                case 1: ++p.origin; break;
+                case 2: p.request += 65536; break;
+                case 3: p.payload[1] ^= D07_SIM_REPLY; break;
+                case 4: p.payload[1] ^= D07_SYNCED; break;
+                case 5: ++p.payload[0]; break;
+                case 6: ++p.payload[2]; break;
+                case 7: ++p.payload[7]; break;
+                case 8: --p.size; break;
+                case 9: ++p.version; break;
+                }
+                feed(STOP, &p, start + 20 + phase * 50 + i, 0);
+                assert(s.stop.outcome == (phase ? ACCEPTED : RUNNING));
+            }
+            feed(STOP, &a, start + 40 + phase * 50, 0);
+            assert(s.stop.outcome == ACCEPTED && s.stop.accepted == start + 40);
+        }
+        uint32_t deadline = start + 40 + D07_FINAL_MS;
+        if (scenario == 0) {
+            feed(STOP, &b, deadline - 1, 0);
+            feed(STOP, &b, deadline, 0);
+            assert(s.stop.outcome == REPORTED && s.stop.reply.stamp == deadline - 1);
+        } else {
+            if (scenario == 1) tick(deadline);
+            if (scenario == 2) d12_payload_ready(&s, &n, false);
+            if (scenario == 3) {
+                ul_packet error = response(STOP, UL_ERROR, 1);
+                error.payload[0] = 11;
+                feed(STOP, &error, start + 99, 0);
+                assert(s.stop.reply.data[0] == 11);
+            }
+            if (scenario == 4) {
+                n.state = EA_MONITOR;
+                tick(start + 95);
+            }
+            feed(STOP, &b, scenario == 5 ? deadline : deadline + 1, 0);
+            assert(s.stop.outcome == UNKNOWN && s.stop.reply.type != STOP_SAVED);
+        }
+        d12_payload_ready(&s, &n, true);
+        assert(!d12_stop(&s, &n, deadline + 2) && s.stopping);
+        if (scenario == 4) {
+            assert(!d12_recover(&s, &n));
+            continue;
+        }
+        if (n.payload_ready) assert(!d12_recover(&s, &n));
+        d12_payload_ready(&s, &n, false);
+        assert(d12_recover(&s, &n));
+        d12_payload_ready(&s, &n, true);
+        assert(!s.stopping && !s.peer[PAYLOAD].session && !d12_stop(&s, &n, deadline + 3));
+    }
+    puts("PASS D07 freshness, authority, two-stage validation, wrap, errors and manual recovery");
+}
+
 int main(void)
 {
+    payload_stop();
     radio_hello_loss();
     puts("PASS D09 lost HELLO acknowledgements, rejection, local TX failure and explicit recovery");
     radio_link();

@@ -2,7 +2,10 @@
 
 [Changelog](CHANGELOG.md) · [Verified bench builds](../README.md#current-bench-builds)
 
-The payload runs on the Raspberry Pi 4 and answers the IHU on CAN A. The live
+For **Engineering A on Jetson**, use the [D07 foreground responder](engineering_a.md).
+It defaults to simulated poweroff. Keep the Pi installer and services off the Jetson.
+
+The legacy payload runs on the Raspberry Pi 4 and answers the IHU on CAN A. The live
 profile captures three narrowband images, checks for fire, and saves the result
 with available GPS evidence. The last verified bench build is **0.7.1** at
 [`deeac88`](https://github.com/ngrabbs/ember/commit/deeac88c986bbe0f6697bf90183e1b407fe06b34).

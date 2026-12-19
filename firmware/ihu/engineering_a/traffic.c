@@ -93,7 +93,10 @@ static void finish(d12 *s, d12_route r)
 
 static void suspend_peer(d12 *s, d12_route r)
 {
-    if (r == PAYLOAD) finish(s, STOP);
+    if (r == PAYLOAD) {
+        finish(s, STOP);
+        s->payload.identified = false;
+    }
     if (r == RADIO) s->radio.identified = false;
     if (r == EPS) s->eps.identified = s->eps.poll_ok = false;
     finish(s, r);
@@ -111,14 +114,15 @@ static void invalidate(d12 *s, d12_route r)
     s->peer[r].latest = (d12_sample){0};
     if (r == EPS) s->eps = (d08_health){0};
     if (r == RADIO) s->radio = (d09_health){0};
+    if (r == PAYLOAD) s->payload = (d07_health){0};
 }
 
 static void fail_transaction(d12 *s, d12_route r)
 {
     const d12_transaction *t = &s->tx[r];
-    if ((r == RADIO && t->type == UL_HELLO) ||
-        ((r == EPS || r == RADIO) && t->type == UL_FIRMWARE_INFO)) {
-        /* The radio may have consumed its one HELLO even if we missed
+    if (((r == RADIO || r == PAYLOAD) && t->type == UL_HELLO) ||
+        t->type == UL_FIRMWARE_INFO) {
+        /* The peer may have consumed its one HELLO even if we missed
          * the ACK. Require explicit discovery before starting over. */
         suspend_peer(s, r);
         return;
@@ -145,7 +149,7 @@ void d12_fault(d12 *s)
 
 void d12_payload_ready(d12 *s, ea_node *n, bool ready)
 {
-    if (!ea_primary(n) || n->boot != s->origin) return;
+    if (!ea_primary(n) || n->boot != s->origin || (ready && s->stopping)) return;
     n->payload_ready = ready;
     if (!ready && n->pending == DR_PAYLOAD_NODE) n->pending = 0;
     if (!ready) {
@@ -207,7 +211,13 @@ static bool begin(d12 *s, d12_route r, uint8_t type, uint32_t release)
 
 static bool job(d12 *s, const ea_node *n, d12_route r, d12_event *event, uint32_t now)
 {
-    if (!primary(s, n) || !n->payload_ready || !s->peer[PAYLOAD].fresh ||
+    const d12_peer *p = &s->peer[PAYLOAD];
+    /* The host camera stress fixture occupies the routine channel for
+     * up to 12 s. No camera request is admitted on the board. */
+    bool stress = r == STOP && s->camera.outcome == RUNNING && d07_simulated(&s->payload) &&
+                  s->tx[PAYLOAD].type == PL_FIRE_CHECK && s->camera.boot == p->inventory.boot;
+    if (!primary(s, n) || !n->payload_ready ||
+        (!stress && (!p->fresh || now - p->latest.stamp >= D07_STALE_MS)) ||
         s->stopping || event->outcome != EMPTY ||
         (r != STOP && loaded(s)) ||
         !begin(s, r, r == STOP ? STOP_REQUEST : PL_FIRE_CHECK, now)) {
@@ -233,19 +243,33 @@ bool d12_camera_recorded(d12 *s, uint32_t request)
 
 bool d12_stop(d12 *s, const ea_node *n, uint32_t now)
 {
+    if (!d07_can_stop(&s->payload) ||
+        ul_u32(s->payload.body + 4) != s->peer[PAYLOAD].inventory.boot) return false;
     if (!job(s, n, STOP, &s->stop, now)) return false;
+    s->stop.simulated = s->tx[STOP].simulated = d07_simulated(&s->payload);
     s->stopping = true;
     s->probe = 0;
     /* Never send more fragments of a partially issued camera request.
      * A fully issued job can still report its result independently. */
-    if (s->tx[PAYLOAD].phase == SENDING && !s->tx[PAYLOAD].pending_tx) finish(s, PAYLOAD);
+    d12_transaction *t = &s->tx[PAYLOAD];
+    if (!t->pending_tx && (t->phase == SENDING || t->type == PL_STATUS)) finish(s, PAYLOAD);
     return true;
+}
+
+bool d12_recover(d12 *s, const ea_node *n)
+{
+    if (!primary(s, n) || n->payload_ready || !s->stopping || s->tx[STOP].phase != FREE ||
+        s->stop.outcome < REPORTED) return false;
+    s->stopping = false;
+    s->stop = (d12_event){0};
+    return true; /* Still unready. Discovery, identity and health must start over. */
 }
 
 static bool expired(d12_route r, const d12_transaction *t, uint32_t now)
 {
-    if (t->phase == FREE || t->phase == WAIT_SAVED) return false;
+    if (t->phase == FREE) return false;
     uint32_t elapsed = now - t->release;
+    if (t->phase == WAIT_SAVED) return elapsed >= D07_FINAL_MS;
     if (t->pending_tx && now - t->submitted >= FRAME_MS) return true;
     if (r == STOP && !t->index && elapsed > STOP_FIRST_MS) return true;
     return elapsed >= (t->type == PL_FIRE_CHECK ? CAMERA_MS : SHORT_MS);
@@ -267,6 +291,7 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
         if (s->eps.health_age_ms >= EPS_STALE_MS) p->fresh = false;
     }
     if (r == RADIO && p->fresh && now - p->latest.stamp >= D09_LOSS_MS) p->fresh = false;
+    if (r == PAYLOAD && p->fresh && now - p->latest.stamp >= D07_STALE_MS) p->fresh = false;
     if (!due(now, p->next_poll)) return;
     uint32_t release = p->next_poll;
     uint32_t slots = 1 + (now - release) / PERIOD_MS;
@@ -276,7 +301,8 @@ static void poll_peer(d12 *s, const ea_node *n, d12_route r, uint32_t now)
     s->stats[r].skipped += slots - 1;
     release += (slots - 1) * PERIOD_MS;
     uint8_t next = p->session ? polls[r] : UL_HELLO;
-    if (p->session && ((r == EPS && !s->eps.identified) || (r == RADIO && !s->radio.identified)))
+    if (p->session && ((r == EPS && !s->eps.identified) || (r == RADIO && !s->radio.identified) ||
+                       (r == PAYLOAD && !s->payload.identified)))
         next = UL_FIRMWARE_INFO;
     if (now - release >= SHORT_MS || (n->pending && peer_route(n->pending) == r) ||
         !begin(s, r, next, release))
@@ -294,6 +320,9 @@ bool d12_admissible(const d12 *s, const ea_node *n, d12_route r, uint32_t now)
     const d12_peer *p = &s->peer[r == STOP ? PAYLOAD : r];
     if ((r == PAYLOAD || r == STOP) && !n->payload_ready) return false;
     if (r == PAYLOAD && s->stopping) return false;
+    if (r == PAYLOAD && t->type == PL_STATUS && !s->payload.identified) return false;
+    if (r == STOP && (!s->stopping || !d07_can_stop(&s->payload) ||
+                      t->simulated != d07_simulated(&s->payload))) return false;
     if (r == EPS && t->type == EPS_HEALTH && !s->eps.identified) return false;
     if (r == RADIO && t->type == RADIO_HEALTH && !s->radio.identified) return false;
     return t->phase == SENDING && !t->pending_tx && !expired(r, t, now) &&
@@ -406,7 +435,8 @@ void d12_confirm(d12 *s, ea_node *n, d12_route r, uint32_t now, bool success)
     if (r == STOP && !t->index) s->stop.first_tx = now;
     t->next_tx = now + PACING_MS;
     if (++t->index * CF_CHUNK >= t->length) t->phase = WAIT_REPLY;
-    else if (r == PAYLOAD && s->stopping) finish(s, r);
+    if (r == PAYLOAD && s->stopping && (t->phase == SENDING || t->type == PL_STATUS))
+        finish(s, r);
 }
 
 static bool expected(const d12_transaction *t, const ul_packet *p)
@@ -419,10 +449,11 @@ static bool expected(const d12_transaction *t, const ul_packet *p)
                ul_u32(p->payload + 24) == p->sender;
     case EPS_HEALTH: return p->type == EPS_REPORT && d08_valid(p->payload, p->size);
     case RADIO_HEALTH: return p->type == RADIO_REPORT && d09_valid(p->payload, p->size);
-    case PL_STATUS: return p->type == PL_STATUS_ACK && pl_report_valid(p->payload, p->size, p->sender);
+    case PL_STATUS: return p->type == PL_STATUS_ACK && d07_valid(p->payload, p->size, p->sender);
     case PL_FIRE_CHECK: return p->type == PL_FIRE_RESULT && pl_fire_valid(p->payload, p->size, t->boot);
     case STOP_REQUEST:
-        return p->type == (t->phase == WAIT_REPLY ? STOP_ACCEPT : STOP_SAVED) && p->size == 8;
+        return p->type == (t->phase == WAIT_REPLY ? STOP_ACCEPT : STOP_SAVED) &&
+               d07_reply(p->payload, p->size, p->sender, t->phase == WAIT_SAVED, t->simulated);
     default: return false;
     }
 }
@@ -434,7 +465,7 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
     d12_sample *out = event ? &event->reply : &s->peer[r].latest;
     if (p->type == UL_ERROR) {
         s->stats[r].rejected++;
-        if (event) event->outcome = REJECTED;
+        if (event) event->outcome = t->phase == WAIT_SAVED ? UNKNOWN : REJECTED;
         else {
             fail_transaction(s, r);
             return;
@@ -444,7 +475,10 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
         s->peer[r].failures = 0;
         s->peer[r].fresh = false;
     } else if (p->type == UL_FIRMWARE_INFO_ACK) {
-        if (r == RADIO) {
+        if (r == PAYLOAD) {
+            memcpy(s->payload.identity, p->payload, FI_SIZE);
+            s->payload.identified = true;
+        } else if (r == RADIO) {
             memcpy(s->radio.identity, p->payload, FI_SIZE);
             s->radio.identified = true;
         } else {
@@ -455,6 +489,7 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
     } else if (p->type == STOP_ACCEPT) {
         s->stop.outcome = ACCEPTED;
         s->stop.accepted = now;
+        t->release = now; /* Bound observation only. No power action at expiry. */
         t->phase = WAIT_SAVED;
         return;
     } else if (event) {
@@ -462,6 +497,7 @@ static void deliver(d12 *s, d12_route r, const ul_packet *p, uint32_t now)
          * action exists, even for a structurally valid final report. */
         event->outcome = REPORTED;
     }
+    if (p->type == PL_STATUS_ACK) memcpy(s->payload.body, p->payload, PL_REPORT_SIZE);
     if (p->type == RADIO_REPORT) memcpy(s->radio.body, p->payload, D09_SIZE);
     if (p->type == EPS_REPORT) {
         d08_accept(&s->eps, p->payload, t->release, now);
@@ -544,10 +580,18 @@ static void fragment(d12 *s, const ea_node *n, d12_route r, const d12_received *
          * request. A matching good response can still win until expiry. */
         if (valid && p.sender != t->boot && r != STOP && t->type == polls[r])
             t->boot_conflict = true;
-        if (t->phase == WAIT_SAVED && p.type == STOP_ACCEPT &&
-            p.origin == s->origin && p.sender == t->boot && p.request == t->request)
+        if (matched && t->phase == WAIT_SAVED && p.type == STOP_ACCEPT && p.sender == t->boot &&
+            d07_reply(p.payload, p.size, t->boot, false, t->simulated))
             stats->duplicates++;
         else stats->invalid++;
+        return;
+    }
+    if (p.type == PL_STATUS_ACK && s->peer[PAYLOAD].latest.boot == p.sender &&
+        s->payload.body[0] == D07_LAYOUT &&
+        (p.payload[0] != D07_LAYOUT ||
+         (int32_t)(ul_u32(p.payload + 8) - ul_u32(s->payload.body + 8)) <= 0)) {
+        /* A frozen report or same-boot downgrade cannot refresh the session. */
+        stats->invalid++;
         return;
     }
     if (p.type == EPS_REPORT && !d08_new_report(&s->eps, p.payload)) {
