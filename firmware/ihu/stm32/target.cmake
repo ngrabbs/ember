@@ -18,11 +18,18 @@ endforeach()
 set(board "${CMAKE_CURRENT_LIST_DIR}")
 set(port "${ember_freertos_SOURCE_DIR}/portable/GCC/ARM_CM0")
 set(linker_script "${board}/stm32g0b1.ld")
-add_executable(ihu-lc3103
-    "${board}/stm32_board.c" "${board}/fdcan.c"
-    main.c runtime.c app.c ../shared/ember_protocol/protocol.c
+if(IHU_TARGET STREQUAL "engineering_a")
+    set(image ihu-engineering-a)
+    set(application engineering_a/main.c engineering_a/board.c engineering_a/authority.c)
+    set(peripheral flash)
+else()
+    set(image ihu-lc3103)
+    set(application "${board}/fdcan.c" main.c runtime.c app.c ../shared/ember_protocol/protocol.c)
+    set(peripheral i2c)
+endif()
+add_executable(${image} "${board}/stm32_board.c" ${application}
     "${ihu_hal_g0_SOURCE_DIR}/Src/stm32g0xx_hal_fdcan.c"
-    "${ihu_hal_g0_SOURCE_DIR}/Src/stm32g0xx_hal_i2c.c"
+    "${ihu_hal_g0_SOURCE_DIR}/Src/stm32g0xx_hal_${peripheral}.c"
     "${ihu_cmsis_g0_SOURCE_DIR}/Source/Templates/system_stm32g0xx.c"
     "${ihu_cmsis_g0_SOURCE_DIR}/Source/Templates/gcc/startup_stm32g0b1xx.s"
     "${ember_freertos_SOURCE_DIR}/tasks.c"
@@ -30,21 +37,27 @@ add_executable(ihu-lc3103
     "${ember_freertos_SOURCE_DIR}/list.c"
     "${ember_freertos_SOURCE_DIR}/timers.c"
     "${port}/port.c" "${port}/portasm.c")
-set_target_properties(ihu-lc3103 PROPERTIES SUFFIX .elf)
-target_include_directories(ihu-lc3103 PRIVATE
+set_target_properties(${image} PROPERTIES SUFFIX .elf)
+target_include_directories(${image} PRIVATE
     . ../comms_transport "${board}"
     "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/generated"
     "${ihu_hal_g0_SOURCE_DIR}/Inc" "${ihu_cmsis_g0_SOURCE_DIR}/Include"
     "${ihu_cmsis_core_SOURCE_DIR}/CMSIS/Core/Include"
     "${ember_freertos_SOURCE_DIR}/include" "${port}")
-target_compile_definitions(ihu-lc3103 PRIVATE STM32G0B1xx IHU_STM32 ${ihu_profile_definitions})
+target_compile_definitions(${image} PRIVATE STM32G0B1xx IHU_STM32 ${ihu_profile_definitions})
+if(IHU_TARGET STREQUAL "engineering_a")
+    target_compile_definitions(${image} PRIVATE IHU_ENGINEERING_A)
+    target_link_options(${image} PRIVATE -Wl,--defsym=ihu_d04=1)
+else()
+    target_link_options(${image} PRIVATE -Wl,-u,_printf_float)
+endif()
 set(cpu -mcpu=cortex-m0plus -mthumb -mfloat-abi=soft)
-target_compile_options(ihu-lc3103 PRIVATE ${cpu} -Wall -Wextra -Werror
+target_compile_options(${image} PRIVATE ${cpu} -Wall -Wextra -Werror
     -ffunction-sections -fdata-sections -g3 -Os)
-target_link_options(ihu-lc3103 PRIVATE ${cpu} -nostartfiles --specs=nano.specs --specs=nosys.specs
-    -Wl,-u,_printf_float "-T${linker_script}" -Wl,--gc-sections
-    "-Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/ihu-lc3103.elf.map" -Wl,--print-memory-usage)
-set_property(TARGET ihu-lc3103 APPEND PROPERTY LINK_DEPENDS "${linker_script}")
-add_custom_command(TARGET ihu-lc3103 POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:ihu-lc3103> ihu-lc3103.bin
-    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:ihu-lc3103>)
+target_link_options(${image} PRIVATE ${cpu} -nostartfiles --specs=nano.specs --specs=nosys.specs
+    "-T${linker_script}" -Wl,--gc-sections
+    "-Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${image}.elf.map" -Wl,--print-memory-usage)
+set_property(TARGET ${image} APPEND PROPERTY LINK_DEPENDS "${linker_script}")
+add_custom_command(TARGET ${image} POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${image}> ${image}.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${image}>)

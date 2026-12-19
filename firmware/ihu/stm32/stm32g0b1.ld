@@ -1,10 +1,13 @@
 ENTRY(Reset_Handler)
 MEMORY {
-  FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 512K
+  /* Engineering A leaves 4 KiB for the assignment and 16 KiB for boot IDs. */
+  FLASH (rx) : ORIGIN = 0x08000000, LENGTH = DEFINED(ihu_d04) ? 492K : 512K
   /* Use conservative 128 KiB SRAM; parity-storage RAM is not needed. */
   RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 128K
 }
 _estack = ORIGIN(RAM) + LENGTH(RAM);
+PROVIDE(_assignment = ORIGIN(FLASH) + LENGTH(FLASH));
+PROVIDE(_journal = _assignment + 4K);
 _Min_Heap_Size = 0x1000;
 _Min_Stack_Size = 0x800;
 SECTIONS {

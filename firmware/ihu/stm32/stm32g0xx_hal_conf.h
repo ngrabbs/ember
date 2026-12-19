@@ -6,8 +6,13 @@
 #define USE_RTOS 0U
 #define assert_param(expr) ((void)0U)
 #include "stm32g0xx_hal_fdcan.h"
+#ifdef IHU_ENGINEERING_A
+#define HAL_FLASH_MODULE_ENABLED
+#include "stm32g0xx_hal_flash.h"
+#else
 #define HAL_I2C_MODULE_ENABLED
 #define USE_HAL_I2C_REGISTER_CALLBACKS 0U
 #include "stm32g0xx_hal_dma.h"
 #include "stm32g0xx_hal_i2c.h"
+#endif
 #endif
