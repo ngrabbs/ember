@@ -18,6 +18,10 @@ from provision import Assignment, uid
 GPIOA, GPIOB = 0x50000000, 0x50000400
 CCCR, NBTP, PSR, IR, TXBRP, TXBAR = [0x40006400 + i for i in (0x18, 0x1c, 0x44, 0x50, 0xc8, 0xcc)]
 INIT, MON, DAR = 1, 32, 64
+IDLE = 1 << 3
+F0, F1, TXBC, TXFQS, TXBTO = [0x40006400 + i for i in (0x90, 0x98, 0xc0, 0xc4, 0xd4)]
+RAM, RX0, RX1, TX = [0x4000b400 + i for i in (0, 176, 392, 632)]
+TICK = 0x40000024
 FLASH, KEYR, SR, CR, OPTR = 0x08000000, 0x40022008, 0x40022010, 0x40022014, 0x40022020
 UID, SIZE, RCC_CR = 0x1fff7590, 0x1fff75e0, 0x40021000
 ASSIGNMENT, JOURNAL = 0x0807b000, 0x0807c000
@@ -32,6 +36,7 @@ class Board:
         for base, size in [(FLASH, 0x80000), (0x20000000, 0x20000), (0x1fff7000, 0x1000),
                            (0x40000000, 0x30000), (GPIOA, 0x1000)]:
             self.cpu.mem_map(base, size)
+        self.cpu.mem_map(0xe000e000, 0x1000)
         self.cpu.mem_write(FLASH, image.ljust(0x80000, b'\xff'))
         self.cpu.mem_write(0x0807b000, record)
         self.cpu.mem_write(UID, struct.pack('<III', *struct.unpack('>III', identity)))
@@ -103,7 +108,6 @@ def check_flash(image, symbols, pair):
         vector = board.get(FLASH + 8)
         assert vector == symbols['NMI_Handler'] | 1
         board.put(register, 1 << 31)
-        board.cpu.mem_map(0xe000e000, 0x1000)
         board.cpu.reg_write(UC_ARM_REG_SP, 0x20020000)
         board.cpu.emu_start(vector, RETURN, count=1000)
         assert board.get(0xe000ed0c) == 0x05fa0004  # SYSRESETREQ
@@ -174,8 +178,93 @@ def check_console(image, symbols, pair):
             saved = board.cpu.context_save()
             assert board.call('ihu_console_losses') > 0
             board.cpu.context_restore(saved)
+            # An intact line is still only an inventory request. Exercise
+            # the slot with time advanced and both watchdog peers running.
+            board.put(PSR, IDLE)
+            board.put(TICK, 750)
+            board.put(symbols['idle_progress'], 750)
+            board.put(symbols['console_progress'], 750)
+            line(board, b'')
+            assert not board.get(TXBAR)
             line(board, b'probe eps\n')
+            line(board, b'')
             assert board.get(TXBAR) == (1 if node == 'A' else 0)
+
+
+def check_traffic(image, symbols, pair):
+    def primary():
+        board = Board(image, symbols, pair.a, pair.record('A'))
+        board.call('ea_board_start')
+        assert board.get(TXBC) & (1 << 24)  # identifier priority
+        assert board.get(RAM) == (2 << 30 | 2 << 27 | 0x691 << 16 | 0x7ff)
+        assert board.get(FLASH + 4 * (16 + 21)) == symbols['TIM16_FDCAN_IT0_IRQHandler'] | 1
+        assert board.get(0xe000e100) & (1 << 21)
+        assert not board.call('ea_send_probe', 4, 0)
+        assert board.call('ea_send_probe', 1, 0)
+        board.put(PSR, IDLE)
+        board.call('ea_poll', 749)
+        assert not board.get(TXBAR)
+        return board
+
+    for register, value in ((PSR, 0), (PSR, 16), (PSR, 24), (F0, 1), (F1, 1), (TXFQS, 1 << 21)):
+        board = primary()
+        board.put(register, value)
+        board.call('ea_poll', 750)
+        assert not board.get(TXBAR)
+        board.put(register, IDLE if register == PSR else 0)
+        board.call('ea_poll', 751)
+        assert board.get(TXBAR) == 1 and board.get(TX) >> 18 == 0x700
+
+    board = primary()
+    board.call('ea_poll', 750)
+    board.put(TXBRP, 1)
+    board.call('ea_poll', 800)
+    board.assert_silent()  # pending discovery must not escape the idle slot
+
+    board = primary()
+    board.put(PSR, 16)
+    board.call('ea_poll', 750)
+    board.put(PSR, IDLE)
+    board.call('ea_poll', 800)
+    board.call('ea_poll', 1750)
+    assert not board.get(TXBAR)  # missed slot never becomes a retry
+
+    def incoming(board, fifo, address, can_id, data, now):
+        board.put(TICK, now)
+        board.put(fifo, 1)
+        board.put(address, can_id << 18)
+        board.put(address + 4, len(data) << 16)
+        board.cpu.mem_write(address + 8, data)
+
+        def ack(*args):
+            board.put(fifo, 0)
+
+        hook = board.cpu.hook_add(UC_HOOK_MEM_WRITE, ack, begin=fifo + 4, end=fifo + 4)
+        board.call('TIM16_FDCAN_IT0_IRQHandler')
+        board.cpu.hook_del(hook)
+        assert not board.get(fifo)
+
+    for success in (False, True):
+        board = primary()
+        incoming(board, F1, RX1, 0x691, bytes(8), 750)
+        board.call('ea_poll', 750)
+        assert not board.get(TXBAR)  # recently drained RX activity
+        board.call('ea_poll', 752)
+        assert board.get(TXBAR) == 1
+        reply = bytes(board.cpu.mem_read(TX + 8, 4)) + bytes.fromhex('00001234')
+        board.put(TXBTO, int(success))
+        incoming(board, F0, RX0, 0x701, reply, 753)
+        board.call('ea_poll', 753)
+        board.put(TXBAR, 0)
+        board.call('ea_poll', 1000)
+        assert board.get(TXBAR) == int(success)
+        if success:
+            assert board.get(TX) >> 18 == 0x6a0
+            assert board.get(TX + 8) & 0xff == 0x11
+            board.put(TXBRP, 1)
+            board.call('ea_poll', 1250)
+            board.assert_silent()
+    print('PASS D12 idle admission, STOP filter, IRQ, discovery completion and EPS deadline')
 
 
 def check(directory):
@@ -203,7 +292,10 @@ def check(directory):
             if config.primary == node:
                 assert board.trace[-2:] == [('start', 0), ('PA12', 2)]
                 assert ('PA12', 2) not in board.trace[:-1]
-                assert board.call('ea_send_probe', 1, 0) and board.trace[-1] == ('send', 1)
+                assert board.call('ea_send_probe', 1, 0)
+                board.put(PSR, IDLE)
+                board.call('ea_poll', 750)
+                assert board.trace[-1] == ('send', 1)
                 board.put(PSR, 0x80)  # bus-off
             else:
                 assert board.trace[-1] == ('start', MON) and ('PA12', 2) not in board.trace
@@ -213,7 +305,7 @@ def check(directory):
             board.assert_silent()
             board.put(PSR, 0)
             board.assert_silent()
-    for register, value in ((NBTP, 0), (IR, 4), (TXBRP, 1), (RCC_CR, 0)):
+    for register, value in ((NBTP, 0), (IR, 4), (IR, 32), (TXBRP, 1), (RCC_CR, 0)):
         board = Board(image, symbols, pair.a, pair.record('A'))
         board.call('ea_board_start')
         board.put(register, value)
@@ -221,6 +313,7 @@ def check(directory):
         board.assert_silent()
     check_flash(image, symbols, pair)
     check_console(image, symbols, pair)
+    check_traffic(image, symbols, pair)
     print('PASS flash banks, NMI lockout, role history and damaged UART lines')
     print('PASS Engineering A ARM startup, pin ordering, role transfer and fault inhibition')
 

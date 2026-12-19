@@ -1,4 +1,4 @@
-# Engineering A IHU · D04 ground bring-up
+# Engineering A IHU · D04 and D12 ground bring-up
 
 Use **one `ihu-engineering-a.bin` on both nodes** and a different assignment
 record on each. Physical A (U6) normally starts in SAFE as primary. Physical
@@ -6,10 +6,11 @@ B (U2) monitors CAN A. Removing A, losing traffic or resetting B never
 promotes B. See the [assembly table](../../../hardware/ihu/kicad/README.md)
 and [D04](../../../docs/interfaces/electrical.md#d04-dual-ihu-command-authority).
 
-This build is for an isolated, attended bench. The only outbound application
-frames are operator-requested discovery probes. Health services, authenticated
-sessions, EPS switching, STOP, RF permissions and the D12 scheduler remain
-separate work. Keep operational commands inhibited. The legacy application,
+This build is for an isolated, attended bench. The primary can discover
+selected peers and schedule read-only CAN A traffic. Use simulated peers
+for the provisional reports. STOP and camera submissions are host tests
+only. EPS switching, payload shutdown, automatic cuts and RF commands stay
+disabled. The legacy application,
 charger I²C driver, uplink and RF queues are excluded. CMake rejects UHF
 startup, boot demo, RX-only startup and flight options.
 
@@ -155,6 +156,95 @@ Invalidate all old sessions and repeat qualification. An erased journal
 cannot detect a rollback. If history is uncertain or revision space is
 exhausted, keep the assembly out of service.
 
+## CAN A schedule and bench operation
+
+The [D12 schedule](../../../docs/interfaces/electrical.md#d12-can-traffic-and-communications-capacity)
+applies to the provisioned primary, including B after an isolated transfer.
+Use an isolated simulator that acknowledges Classical CAN. Keep real loads
+and RF output inhibited. The board starts with **no peers selected**.
+
+| UART line | Primary behavior |
+| --- | --- |
+| `status` | Show D04 identity and D12 counters. The monitor can report locally only. |
+| `probe eps`, `probe radio` | Request a single inventory exchange with node 1 or 2. A matching response schedules HELLO, followed by read-only polling after a valid HELLO reply. |
+| `payload ready` | Confirm the simulated payload is powered and ready locally. This does not switch power or send a request. |
+| `probe payload` | Request node 4 inventory only after the readiness confirmation. |
+| `payload unready` | Revoke readiness and discard the payload session. A still-pending hardware send for that node inhibits CAN until reset. |
+
+Use exact lines at 115200 8N1. A framing, noise, overrun or receive ring
+loss increments `uart_losses` and discards the line through a clean
+delimiter. Unknown lines only request status. Reset to clear all sessions
+and readiness. No CAN traffic, timeout or UART line can change the role.
+
+**Discovery.** One shared pending slot opens 750–799 ms into each second
+from controller startup. The 50 ms window and 2 ms quiet interval after
+the last received frame are bench choices. Leave at least 2 s between
+probes across all nodes. Check that no service transaction, receive backlog
+or hardware TX request is pending and that the controller reports
+[bus idle](https://www.bosch-semiconductors.com/media/ip_modules/pdf_2/m_can/m_can_an004_v1-0_busoff_recovery_handling.pdf#page=7)
+immediately before submission. A skipped slot drops the request. A probe
+stuck in hardware past the window latches silent. Check the analyzer for
+actual arbitration and start times. A matching node and nonce within 1 s
+establish inventory only. Age inventory after 30 s. Re-probe after a peer
+reset to bind the new boot and repeat HELLO.
+
+| Peer | Request / reply IDs | Phase | After HELLO |
+| --- | --- | --- | --- |
+| EPS | `6A0 / 6A1` | 0 ms | `A0 / A1` with 4 / 96 body bytes |
+| Radio | `710 / 711` | 250 ms | `A8 / A9` with 4 / 32 body bytes |
+| Ready payload | `740 / 741` | 500 ms | `94 / 95` with 0 / 28 body bytes |
+| Discovery | `700 / 701, 702, 704` | 750 ms | Single DLC 8 frames |
+| Simulated STOP | `690 / 691` | On submission | `A4 / A5 / A6` with 4 / 8 / 8 body bytes |
+
+IDs and types are hexadecimal. Use the existing v1 CRC and COBS envelope
+with up to 128 body bytes. The four-byte requests carry the expected peer
+boot in big-endian order. Match route, token, sequence, complete envelope,
+type, size, sender boot, primary origin and full request number. A peer
+echoing an old boot cannot update a new session. Request numbers never
+wrap within a boot. HELLO is a correlation check only. **Health bodies
+are opaque test data** pending D08, D09 and dictionary review. Neither a
+sample nor a session permits an operational command.
+
+The CAN owner services independent transactions, with STOP first at each
+frame boundary and one routine transaction per peer. Poll at 1 Hz and
+skip occupied slots. Wait at least 2 ms after observed TX completion
+before submitting the next fragment on that route. A failed single-shot
+transmission ends the attempt. Short deadlines run from release through
+validation for 250 ms, including queue time. Discard incomplete packets
+after 500 ms between fragments or on earlier expiry.
+
+**Simulation boundary.** The [host tests](../tests/engineering_a_traffic.c)
+submit a camera check and STOP through the same scheduler. Camera work has
+12 s and blocks payload polls. STOP has its own transaction, receive
+filter, queue and processing path in the CAN task. It blocks new payload
+work and allows a fully issued job to drain. The simulator checks first
+frame completion within 10 ms and acceptance within 250 ms. It retains
+results separately from replaceable samples. Only an explicit matching
+record acknowledgement frees the camera result. Acceptance and a subsequent
+matching final envelope are transport observations. The D07 final deadline,
+body semantics and shutdown delay remain open. The board allowlist excludes
+camera and STOP requests, EPS writes, RF commands and legacy bench routes.
+
+**Overload and evidence.** The interrupt drains FIFO1 into 16 STOP slots
+and FIFO0 into 48 other slots. The task drains STOP first. A hardware or
+software overflow inhibits CAN, invalidates transactions and marks unfinished
+jobs unknown. Record UART output and investigate before a supervised reset.
+`high` is the high-water mark of the corresponding shared or control queue.
+`boot` is the matched session, `sample` is the latest report request number
+and `at_ms` is its local validation time. Zero sample means no report.
+`ok` counts completed exchanges including HELLO. Rejects, skips, drops,
+invalid frames, suspected duplicates, errors and timeouts are separate.
+
+The rolling counters use 135 bits per frame at 500 kbit/s. Routine and
+total peaks saturate at 186 frames per second and 75 per 100 ms, respectively.
+`excess` counts observations above the 185 / 74 review thresholds. Defer
+discovery and new camera work first. STOP bypasses utilization gates.
+Software counts serviced RX, confirmed TX and observed protocol error
+flags. Flags can coalesce. Verify actual wire load, retransmissions, STOP
+start of frame, reply latency, task margins and loss under camera and UART
+load with a CAN analyzer before qualifying D12. Record the trace and
+queue peaks on the ICD **CAN schedule** worksheet.
+
 ## Observe startup and qualify on hardware
 
 - At startup the firmware preloads PA12 and PB1 high. A missing or invalid
@@ -166,12 +256,8 @@ exhausted, keep the assembly out of service.
   controls transceiver S. FDCAN2 stays inactive and PB1 stays high.
 - Capture the startup line or enter `status`. Record UID, position, assigned
   primary, assembly revision, state, fault, reset reason, boot ID and build.
-  A zero boot ID means no verified allocation. Other text only requests status except
-  for the exact lines `probe eps` and `probe radio`. The primary can send
-  one `0x700` probe per two seconds to node 1 or 2 with a one-second reply
-  window and no retries. Use an active simulator for acknowledgements.
-  Framing, noise, overrun and receive ring losses increment `uart_losses`
-  and invalidate the line through a clean delimiter. Send a fresh command.
+  A zero boot ID means no verified allocation. Check the [bench commands
+  and schedule](#can-a-schedule-and-bench-operation) before probing peers.
 - Inventory shows a matching discovery reply at the primary or a probe
   matching the expected revision and position at the monitor. A short nonce
   can repeat. Inventory grants no permission. The registry marks observations

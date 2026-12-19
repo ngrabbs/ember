@@ -4,6 +4,7 @@ void ea_inhibit(ea_node *n, ea_fault reason)
 {
     n->state = EA_SILENT;
     n->fault = reason;
+    n->payload_ready = false;
     n->pending = 0;
     if (n->observation.seen) n->observation.state = DR_STALE;
 }
@@ -97,11 +98,16 @@ bool ea_primary(const ea_node *n)
            (n->position == 1 || n->position == 2) && n->primary == n->position;
 }
 
-/* Only explicit inventory probes of EPS and radio are available in D04.
- * No automatic discovery, operational commands, peer permissions or retries. */
+static bool inventory_peer(uint8_t peer)
+{
+    return peer == 1 || peer == DR_COMMS_NODE || peer == DR_PAYLOAD_NODE;
+}
+
+/* Prepare a candidate. The scheduler commits it only on idle admission. */
 bool ea_probe(ea_node *n, uint8_t peer, uint32_t now, cf_frame *frame)
 {
-    if (!ea_primary(n) || (peer != 1 && peer != DR_COMMS_NODE) || n->pending ||
+    if (!ea_primary(n) || !inventory_peer(peer) || n->pending ||
+        (peer == DR_PAYLOAD_NODE && !n->payload_ready) ||
         n->nonce == UINT16_MAX || (n->nonce && now - n->last_probe < 2000u)) return false;
     n->last_probe = now;
     n->pending = peer;
@@ -113,7 +119,8 @@ bool ea_probe(ea_node *n, uint8_t peer, uint32_t now, cf_frame *frame)
 
 bool ea_allowed(const ea_node *n, const cf_frame *frame)
 {
-    return ea_primary(n) && (n->pending == 1 || n->pending == DR_COMMS_NODE) &&
+    return ea_primary(n) && inventory_peer(n->pending) &&
+           (n->pending != DR_PAYLOAD_NODE || n->payload_ready) &&
            frame->id == DR_QUERY_ID && frame->size == 8 &&
            frame->data[0] == DR_VERSION && frame->data[1] == n->pending &&
            n->nonce && ul_u16(frame->data + 2) == n->nonce && ul_u32(frame->data + 4) == n->boot;
@@ -136,7 +143,7 @@ void ea_observe(ea_node *n, const cf_frame *frame, uint32_t now)
         dr_seen(&n->observation, now, ul_u32(frame->data + 4));
         n->pending = 0;
     } else if (n->state == EA_MONITOR && frame->id == DR_QUERY_ID && frame->size == 8 &&
-               frame->data[0] == DR_VERSION && (frame->data[1] == 1 || frame->data[1] == DR_COMMS_NODE) &&
+               frame->data[0] == DR_VERSION && inventory_peer(frame->data[1]) &&
                ul_u16(frame->data + 2)) {
         /* Unrelated bus traffic cannot refresh the last primary-like probe.
          * A matching boot prefix is not proof of the sender's identity. */

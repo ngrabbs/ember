@@ -3,6 +3,10 @@
 #include "stm32g0xx_hal.h"
 
 static FDCAN_HandleTypeDef can;
+static d12 traffic;
+static d12_rx rx;
+static uint32_t mailbox[ROUTES];
+static bool driver_fault;
 extern const uint8_t _assignment[];
 extern const volatile uint64_t _journal[];
 
@@ -21,6 +25,8 @@ static void silence(ea_node *n, ea_fault fault)
 {
     ea_hold_tx();
     RCC->APBRSTR1 |= RCC_APBRSTR1_FDCANRST;
+    NVIC_DisableIRQ(TIM16_FDCAN_IT0_IRQn);
+    d12_fault(&traffic);
     ea_inhibit(n, fault);
 }
 
@@ -79,6 +85,9 @@ void ea_board_start(ea_node *n)
 {
     ea_hold_tx();
     *n = (ea_node){0};
+    rx = (d12_rx){0};
+    memset(mailbox, 0, sizeof(mailbox));
+    driver_fault = false;
     if ((ea_nmi_latch & ~3u) == EA_NMI_MAGIC) {
         silence(n, EA_NMI);
         return;
@@ -120,9 +129,14 @@ void ea_board_start(ea_node *n)
         .NominalPrescaler = 2, .NominalSyncJumpWidth = 2,
         .NominalTimeSeg1 = 13, .NominalTimeSeg2 = 2,
         .DataPrescaler = 2, .DataSyncJumpWidth = 2, .DataTimeSeg1 = 13, .DataTimeSeg2 = 2,
-        .TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION,
+        .TxFifoQueueMode = FDCAN_TX_QUEUE_OPERATION, .StdFiltersNbr = 1,
+    };
+    FDCAN_FilterTypeDef stop = {
+        .IdType = FDCAN_STANDARD_ID, .FilterIndex = 0, .FilterType = FDCAN_FILTER_MASK,
+        .FilterConfig = FDCAN_FILTER_TO_RXFIFO1, .FilterID1 = STOP_RX, .FilterID2 = 0x7ff,
     };
     if (HAL_FDCAN_Init(&can) != HAL_OK ||
+        HAL_FDCAN_ConfigFilter(&can, &stop) != HAL_OK ||
         HAL_FDCAN_ConfigGlobalFilter(&can, FDCAN_ACCEPT_IN_RX_FIFO0, FDCAN_REJECT,
                                       FDCAN_REJECT_REMOTE, FDCAN_REJECT_REMOTE) != HAL_OK ||
         !mode_ok(n) || HAL_FDCAN_Start(&can) != HAL_OK) {
@@ -136,6 +150,11 @@ void ea_board_start(ea_node *n)
         silence(n, EA_CAN);
         return;
     }
+    d12_init(&traffic, n, ihu_milliseconds());
+    FDCAN1->IE = FDCAN_IE_RF0NE | FDCAN_IE_RF1NE;
+    FDCAN1->ILE = FDCAN_ILE_EINT0;
+    NVIC_SetPriority(TIM16_FDCAN_IT0_IRQn, 1);
+    NVIC_EnableIRQ(TIM16_FDCAN_IT0_IRQn);
     /* Only a verified primary ever connects FDCAN1 to the transceiver TXD. */
     if (ea_primary(n)) GPIOA->MODER = (GPIOA->MODER & ~(3u << 24)) | (2u << 24);
 }
@@ -147,8 +166,12 @@ static bool healthy(ea_node *n)
         silence(n, EA_ECC);
         return false;
     }
+    uint32_t lost = FDCAN1->IR & (FDCAN_IR_RF0L | FDCAN_IR_RF1L);
+    if (lost & FDCAN_IR_RF0L) traffic.stats[OTHER].dropped++;
+    if (lost & FDCAN_IR_RF1L) traffic.stats[STOP].dropped++;
     if (!mode_ok(n) || (FDCAN1->CCCR & FDCAN_CCCR_INIT) ||
-        (FDCAN1->PSR & FDCAN_PSR_BO) || (FDCAN1->IR & FDCAN_IR_RF0L)) {
+        (FDCAN1->PSR & FDCAN_PSR_BO) || lost) {
+        traffic.stats[OTHER].errors++;
         silence(n, EA_BUS);
         return false;
     }
@@ -157,42 +180,140 @@ static bool healthy(ea_node *n)
 
 bool ea_send_probe(ea_node *n, uint8_t peer, uint32_t now)
 {
-    cf_frame f;
-    if (!healthy(n) || !ea_probe(n, peer, now, &f)) return false;
+    return healthy(n) && d12_probe(&traffic, n, peer, now);
+}
+
+void ea_payload(ea_node *n, bool ready)
+{
+    if (!healthy(n) || !ea_primary(n)) return;
+    if (!ready && (mailbox[PAYLOAD] || (n->pending == DR_PAYLOAD_NODE && mailbox[DISCOVERY]))) {
+        silence(n, EA_BUS);
+        return;
+    }
+    d12_payload_ready(&traffic, n, ready);
+}
+
+/* Keep the three-entry hardware FIFOs drained independently of the 1 ms
+ * task tick. Only the interrupt produces RX items. No RTOS calls here. */
+static void capture(uint32_t fifo)
+{
+    for (unsigned i = 0; i < 3 && HAL_FDCAN_GetRxFifoFillLevel(&can, fifo); ++i) {
+        FDCAN_RxHeaderTypeDef h;
+        uint8_t data[64];
+        if (HAL_FDCAN_GetRxMessage(&can, fifo, &h, data) != HAL_OK) {
+            rx.fault = true;
+            return;
+        }
+        if (h.IdType != FDCAN_STANDARD_ID || h.RxFrameType != FDCAN_DATA_FRAME ||
+            h.FDFormat != FDCAN_CLASSIC_CAN || h.BitRateSwitch != FDCAN_BRS_OFF ||
+            h.DataLength > 8) continue;
+        cf_frame f = {.id = (uint16_t)h.Identifier, .size = (uint8_t)h.DataLength};
+        memcpy(f.data, data, f.size);
+        d12_push(&rx, &f, ihu_milliseconds());
+    }
+}
+
+void TIM16_FDCAN_IT0_IRQHandler(void)
+{
+    FDCAN1->IR = FDCAN_IR_RF0N | FDCAN_IR_RF1N;
+    capture(FDCAN_RX_FIFO1);
+    capture(FDCAN_RX_FIFO0);
+}
+
+static bool idle(void)
+{
+    return !FDCAN1->TXBRP && !(FDCAN1->RXF0S & FDCAN_RXF0S_F0FL) &&
+           !(FDCAN1->RXF1S & FDCAN_RXF1S_F1FL) &&
+           rx.control.head == rx.control.tail && rx.routine.head == rx.routine.tail &&
+           (FDCAN1->PSR & FDCAN_PSR_ACT) == FDCAN_COM_STATE_IDLE;
+}
+
+static bool read_only(const ea_node *n, d12_route r, const cf_frame *f)
+{
+    if (r >= DISCOVERY) return r == DISCOVERY && ea_allowed(n, f);
+    uint8_t type = traffic.tx[r].type;
+    switch (r) {
+    case EPS: return f->id == EPS_TX && (type == UL_HELLO || type == EPS_HEALTH);
+    case RADIO: return f->id == CF_IHU_ID && (type == UL_HELLO || type == RADIO_HEALTH);
+    case PAYLOAD: return n->payload_ready && f->id == CF_PAYLOAD_REQUEST_ID &&
+                         (type == UL_HELLO || type == PL_STATUS);
+    default: return false;
+    }
+}
+
+static bool submit(const ea_node *n, d12_route r, const cf_frame *f)
+{
     FDCAN_TxHeaderTypeDef header = {
-        .Identifier = f.id, .IdType = FDCAN_STANDARD_ID, .TxFrameType = FDCAN_DATA_FRAME,
-        .DataLength = FDCAN_DLC_BYTES_8, .FDFormat = FDCAN_CLASSIC_CAN,
+        .Identifier = f->id, .IdType = FDCAN_STANDARD_ID, .TxFrameType = FDCAN_DATA_FRAME,
+        .DataLength = f->size, .FDFormat = FDCAN_CLASSIC_CAN,
         .BitRateSwitch = FDCAN_BRS_OFF, .ErrorStateIndicator = FDCAN_ESI_ACTIVE,
         .TxEventFifoControl = FDCAN_NO_TX_EVENTS,
     };
-    if (!ea_allowed(n, &f) || !mode_ok(n) ||
-        HAL_FDCAN_AddMessageToTxFifoQ(&can, &header, f.data) != HAL_OK) {
-        silence(n, EA_CAN);
+    if (!ea_primary(n) || !read_only(n, r, f) || !mode_ok(n) || flash_fault() ||
+        (FDCAN1->CCCR & FDCAN_CCCR_INIT) || (FDCAN1->PSR & FDCAN_PSR_BO) ||
+        (FDCAN1->IR & (FDCAN_IR_RF0L | FDCAN_IR_RF1L)) || rx.fault) return false;
+    if ((FDCAN1->TXFQS & FDCAN_TXFQS_TFQF) || (r == DISCOVERY && !idle())) return false;
+    if (HAL_FDCAN_AddMessageToTxFifoQ(&can, &header, f->data) != HAL_OK) {
+        driver_fault = true;
         return false;
     }
+    mailbox[r] = HAL_FDCAN_GetLatestTxFifoQRequestBuffer(&can);
     return true;
 }
 
 void ea_poll(ea_node *n, uint32_t now)
 {
     if (!healthy(n)) return;
-    /* A blocked hardware request must not outlive its application deadline. */
-    if (FDCAN1->TXBRP && now - n->last_probe >= DR_TIMEOUT_MS) {
+    uint32_t pending = FDCAN1->TXBRP;
+    uint32_t errors = FDCAN1->IR & (FDCAN_IR_PEA | FDCAN_IR_PED);
+    if (errors) {
+        FDCAN1->IR = errors;
+        if (errors & FDCAN_IR_PEA) d12_bus_error(&traffic, now);
+        if (errors & FDCAN_IR_PED) d12_bus_error(&traffic, now);
+    }
+    for (unsigned r = STOP; r < ROUTES; ++r) {
+        if (!mailbox[r]) continue;
+        if (pending & mailbox[r]) {
+            if (r == DISCOVERY && (int32_t)(now - traffic.probe_end) >= 0) {
+                traffic.stats[DISCOVERY].missed++;
+                silence(n, EA_BUS);
+                return;
+            }
+            pending &= ~mailbox[r];
+            continue;
+        }
+        /* DAR is set. A cleared pending bit alone can also mean lost
+         * arbitration or an unacknowledged frame. Never replay it. */
+        d12_confirm(&traffic, n, (d12_route)r, now, (FDCAN1->TXBTO & mailbox[r]) != 0);
+        mailbox[r] = 0;
+    }
+    if (pending || !d12_drain(&traffic, n, &rx, now)) {
         silence(n, EA_BUS);
         return;
     }
-    ea_expire(n, now);
-    for (unsigned i = 0; i < 8 && HAL_FDCAN_GetRxFifoFillLevel(&can, FDCAN_RX_FIFO0); i++) {
-        FDCAN_RxHeaderTypeDef h;
-        uint8_t data[64];
-        if (HAL_FDCAN_GetRxMessage(&can, FDCAN_RX_FIFO0, &h, data) != HAL_OK) {
-            silence(n, EA_CAN);
+    d12_tick(&traffic, n, now, submit);
+    if (driver_fault) silence(n, EA_CAN);
+    /* Never leave an expired fragment pending in hardware. */
+    for (unsigned r = STOP; r < ROUTES; ++r) {
+        if (mailbox[r] && (r == DISCOVERY ? !n->pending : !traffic.tx[r].pending_tx)) {
+            silence(n, EA_BUS);
             return;
         }
-        if (h.IdType != FDCAN_STANDARD_ID || h.RxFrameType != FDCAN_DATA_FRAME ||
-            h.FDFormat != FDCAN_CLASSIC_CAN || h.DataLength > 8) continue;
-        cf_frame frame = {.id = (uint16_t)h.Identifier, .size = (uint8_t)h.DataLength};
-        memcpy(frame.data, data, frame.size);
-        ea_observe(n, &frame, now);
     }
+}
+
+void ea_snapshot(ea_report *report)
+{
+    memcpy(report->stats, traffic.stats, sizeof(report->stats));
+    for (unsigned r = EPS; r <= PAYLOAD; ++r) {
+        const d12_peer *p = &traffic.peer[r];
+        report->boots[r] = p->session ? p->inventory.boot : 0;
+        report->samples[r] = p->latest.request;
+        report->stamps[r] = p->latest.stamp;
+    }
+    report->routine_peak = traffic.routine.peak;
+    report->burst_peak = traffic.burst.peak;
+    report->routine_excess = traffic.routine.excess;
+    report->burst_excess = traffic.burst.excess;
+    report->queued = traffic.probe;
 }

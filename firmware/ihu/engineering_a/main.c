@@ -10,11 +10,12 @@
 /* Only the CAN owner touches the controller or the live authority state.
  * UART backpressure can delay a diagnostic snapshot, never the CAN worker. */
 static StaticQueue_t snapshot_control;
-static uint8_t snapshot_data[sizeof(ea_node)];
+typedef struct { ea_node node; ea_report report; } snapshot;
+static uint8_t snapshot_data[sizeof(snapshot)];
 static QueueHandle_t snapshots;
 static StaticTask_t can_task, console_task;
 static TaskHandle_t can_handle;
-static StackType_t can_stack[768], console_stack[1024];
+static StackType_t can_stack[1280], console_stack[1280];
 static volatile uint32_t idle_progress, console_progress;
 
 void ihu_runtime_panic(unsigned reason)
@@ -32,15 +33,29 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 
 void vApplicationIdleHook(void) { idle_progress = ihu_milliseconds(); }
 
+static void output(const char *text, int size, size_t capacity)
+{
+    if (size <= 0 || (size_t)size >= capacity) return;
+    for (size_t pos = 0; pos < (size_t)size;) {
+        size_t written = ihu_console_write(text + pos, (size_t)size - pos);
+        if (!written) break;
+        console_progress = ihu_milliseconds();
+        pos += written;
+        vTaskDelay(1);
+    }
+}
+
 static void diagnostics(void *arg)
 {
     (void)arg;
     char uid[IHU_DEVICE_ID_SIZE];
     ihu_device_id(uid, sizeof(uid));
     for (;;) {
-        ea_node n;
+        snapshot view;
         console_progress = ihu_milliseconds();
-        if (xQueueReceive(snapshots, &n, pdMS_TO_TICKS(50)) != pdPASS) continue;
+        if (xQueueReceive(snapshots, &view, pdMS_TO_TICKS(50)) != pdPASS) continue;
+        const ea_node n = view.node;
+        const ea_report *report = &view.report;
         static const char *const states[] = {"SILENT", "MONITOR", "SAFE"};
         static const char *const faults[] = {
             "none", "record", "uid", "journal", "clock", "can", "bus", "ecc", "nmi"
@@ -59,20 +74,33 @@ static void diagnostics(void *arg)
             n.observation.boot, n.observation.last_seen, n.observed_nonce, ihu_console_losses(),
             (unsigned)uxTaskGetStackHighWaterMark(can_handle),
             (unsigned)uxTaskGetStackHighWaterMark(NULL));
-        if (size > 0 && (size_t)size < sizeof(text)) {
-            for (size_t pos = 0; pos < (size_t)size;) {
-                size_t written = ihu_console_write(text + pos, (size_t)size - pos);
-                if (!written) break;
-                pos += written;
-                vTaskDelay(1);
-            }
+        output(text, size, sizeof(text));
+        size = snprintf(text, sizeof(text),
+            "D12 queued=%u ready=%u peak_1s=%u peak_100ms=%u excess=%" PRIu32 "/%" PRIu32 "\r\n",
+            report->queued, n.payload_ready, report->routine_peak, report->burst_peak,
+            report->routine_excess, report->burst_excess);
+        output(text, size, sizeof(text));
+        static const char *const routes[] = {"stop", "eps", "radio", "payload", "discovery", "other"};
+        for (unsigned r = STOP; r < ROUTES; ++r) {
+            const d12_stats *st = &report->stats[r];
+            size = snprintf(text, sizeof(text),
+                "D12 %s boot=%" PRIu32 " sample=%" PRIu32 " at_ms=%" PRIu32
+                " tx=%" PRIu32 " rx=%" PRIu32 " high=%u drops=%" PRIu32 " bad=%" PRIu32
+                " dup=%" PRIu32 " busy=%" PRIu32 " skip=%" PRIu32 " timeout=%" PRIu32
+                " missed=%" PRIu32 " errors=%" PRIu32 " reject=%" PRIu32 " ok=%" PRIu32 "\r\n",
+                routes[r], report->boots[r], report->samples[r], report->stamps[r],
+                st->sent, st->received, st->high_water, st->dropped, st->invalid, st->duplicates,
+                st->busy, st->skipped, st->timeout, st->missed, st->errors, st->rejected, st->complete);
+            output(text, size, sizeof(text));
         }
     }
 }
 
 static void publish(const ea_node *node)
 {
-    if (xQueueOverwrite(snapshots, node) != pdPASS) ihu_runtime_panic(1);
+    snapshot view = {.node = *node};
+    ea_snapshot(&view.report);
+    if (xQueueOverwrite(snapshots, &view) != pdPASS) ihu_runtime_panic(1);
 }
 
 static void service(void *arg)
@@ -107,6 +135,9 @@ static void service(void *arg)
                     line[used] = '\0';
                     if (!strcmp(line, "probe eps")) ea_send_probe(&node, 1, now);
                     if (!strcmp(line, "probe radio")) ea_send_probe(&node, DR_COMMS_NODE, now);
+                    if (!strcmp(line, "payload ready")) ea_payload(&node, true);
+                    if (!strcmp(line, "payload unready")) ea_payload(&node, false);
+                    if (!strcmp(line, "probe payload")) ea_send_probe(&node, DR_PAYLOAD_NODE, now);
                 }
                 if (discard || used) publish(&node);
                 used = 0;
@@ -132,11 +163,11 @@ int main(void)
     ea_hold_tx();
     ihu_board_init();
     ihu_watchdog_start();
-    snapshots = xQueueCreateStatic(1, sizeof(ea_node), snapshot_data, &snapshot_control);
+    snapshots = xQueueCreateStatic(1, sizeof(snapshot), snapshot_data, &snapshot_control);
     configASSERT(snapshots);
-    can_handle = xTaskCreateStatic(service, "can", 768, NULL, 4, can_stack, &can_task);
+    can_handle = xTaskCreateStatic(service, "can", 1280, NULL, 4, can_stack, &can_task);
     configASSERT(can_handle);
-    if (!xTaskCreateStatic(diagnostics, "uart", 1024, NULL, 2, console_stack, &console_task))
+    if (!xTaskCreateStatic(diagnostics, "uart", 1280, NULL, 2, console_stack, &console_task))
         ihu_runtime_panic(1);
     vTaskStartScheduler();
     ihu_runtime_panic(7);
