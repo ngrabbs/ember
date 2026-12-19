@@ -1,0 +1,30 @@
+# Firmware and fixture configuration record
+
+Copy outside Git for each [test report](report.md). Keep UID pairs and raw
+SWD readbacks in the controlled D04 register. Reference their evidence IDs
+here. Preserve the original manifest when changing any configuration.
+
+| Run information | Recorded value |
+|---|---|
+| Run ID, UTC start/end, site, operator, observer | |
+| Scope, ICD revision, Git SHA, clean/dirty status and exceptions | |
+| Host OS, Python, C compiler, Arm GNU, Pico SDK, CMake, Ninja, kernel, Unicorn | |
+| Assignment register reference, assembly and revision, primary, paired verification | |
+| Test IDs, command lines, workload, seeds or injection times | |
+| Prior approvals, open holds, equipment IDs, calibration and abort plan | |
+
+| Endpoint | Required configuration to identify | As run, hash and evidence link |
+|---|---|---|
+| IHU A and B | Engineering A board revision and serials, shared application SHA-256, option flags, distinct assignment readbacks, boot IDs, reset causes, JP1–JP4 | |
+| EPS | Model or approved native read-only build, SHA-256, Rev B assembly, R13, branch enable, sensor calibration, source mode, limits and RBF state | |
+| Radio | Y24 as fitted, Pico, receive-only UF2 hash, D04 primary/revision, CNF bytes, R5/JP1, JP2, J9 termination and measurement floor | |
+| Payload | Model or Fit 6 serial, export hash, kernel, native CAN and echo settings, R53, module ID, verified power profile, cooling, storage, workload, D07 flags and timeout | |
+| Interconnect | Topology, measured end and total resistances, adapter continuity, cable/stub lengths, ground references, analyzer ACK and termination settings | |
+| Instrumentation | Timebase, trigger, offset and uncertainty, drift observations, bandwidth, capture filters, losses and sample rates | |
+| Power and environment | Fixture isolation, approved voltage and current limits, rails and returns, temperatures, duration and duty cycle | |
+
+For an offline run retain `configuration.json`, `sha256.json`, test logs,
+synthetic capture, `trace.json` and `soak.json`. Mark synthetic identities
+explicitly. For physical work add instrument exports, firmware binaries
+and hash list, configuration readbacks, software logs and approved photos.
+Identify all unavailable fields and the effect on qualification.

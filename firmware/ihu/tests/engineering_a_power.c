@@ -9,20 +9,26 @@ static cf_frame sent;
 static d12_route route;
 static uint32_t ticket;
 
-void sim_start(unsigned revision, unsigned primary)
+void sim_bind(const ea_node *primary, uint32_t now)
 {
-    n = (ea_node){.state = EA_SAFE, .position = primary, .primary = primary, .revision = revision,
-                  .assembly = 42, .boot = revision << 12 | (primary - 1) << 11};
+    n = *primary;
     rx = (d12_rx){0};
     ticket = 0;
-    d12_init(&s, &n, 0);
+    d12_init(&s, &n, now);
+}
+
+void sim_start(unsigned revision, unsigned primary)
+{
+    ea_node node = {.state = EA_SAFE, .position = primary, .primary = primary, .revision = revision,
+                    .assembly = 42, .boot = revision << 12 | (primary - 1) << 11};
+    sim_bind(&node, 0);
 }
 
 static bool send_frame(const ea_node *node, d12_route r, const cf_frame *f)
 {
     assert(ea_primary(node) && route == ROUTES);
     assert(f->id == EPS_TX || f->id == STOP_TX || f->id == CF_PAYLOAD_REQUEST_ID ||
-           f->id == DR_QUERY_ID);
+           f->id == CF_IHU_ID || f->id == DR_QUERY_ID);
     sent = *f;
     route = r;
     return true;
@@ -36,15 +42,49 @@ void sim_receive(unsigned id, const uint8_t *data, unsigned size, uint32_t now)
     d12_push(&rx, &f, now);
 }
 
-int sim_tick(uint32_t now, uint8_t *data)
+int sim_submit(uint32_t now, uint8_t *data)
 {
     route = ROUTES;
     if (!d12_drain(&s, &n, &rx, now)) return -1;
     d12_tick(&s, &n, now, send_frame);
     if (route == ROUTES) return 0;
     memcpy(data, sent.data, sent.size);
-    d12_confirm(&s, &n, route, now, true);
     return sent.id << 8 | sent.size;
+}
+
+/* The shared-bus fixture resolves arbitration before it confirms a frame. */
+void sim_confirm(uint32_t now, int sent_ok) { d12_confirm(&s, &n, route, now, sent_ok); }
+
+int sim_tick(uint32_t now, uint8_t *data)
+{
+    int frame = sim_submit(now, data);
+    if (frame > 0) sim_confirm(now, 1);
+    return frame;
+}
+
+void sim_bus_off(void)
+{
+    ea_inhibit(&n, EA_BUS);
+    d12_fault(&s);
+}
+
+int sim_stats(unsigned r, uint32_t *out, unsigned count)
+{
+    assert(r < ROUTES);
+    const d12_stats *a = &s.stats[r];
+    uint32_t fields[] = {a->complete, a->sent, a->received, a->invalid, a->dropped, a->missed,
+                         a->timeout, a->errors, a->high_water, a->rejected, a->duplicates,
+                         s.routine.peak, s.burst.peak, s.stop.submitted, s.stop.accepted,
+                         s.stop.first_tx, n.state, n.boot, s.origin, a->busy, a->skipped};
+    if (count != sizeof(fields)/sizeof(fields[0])) return 0;
+    memcpy(out, fields, sizeof(fields));
+    return 1;
+}
+
+int sim_fresh(unsigned r)
+{
+    assert(r >= EPS && r <= PAYLOAD);
+    return s.peer[r].fresh && s.peer[r].session && !s.peer[r].needs_probe;
 }
 
 int sim_probe(unsigned peer, uint32_t now) { return d12_probe(&s, &n, peer, now); }
@@ -52,15 +92,17 @@ int sim_stop(uint32_t now) { return d12_stop(&s, &n, now); }
 int sim_stop_state(void) { return s.stop.outcome; }
 int sim_saved_at(void) { return s.stop.reply.stamp; }
 int sim_stop_id(void) { return s.stop.request; }
+int sim_recover(void) { return d12_recover(&s, &n); }
+void sim_ready(int ready) { d12_payload_ready(&s, &n, ready); }
+void sim_monitor(void) { n.state = EA_MONITOR; }
+void sim_fault(void) { d12_fault(&s); }
+
+#ifdef D08_POWER_SIM
 int sim_state(void) { return s.power_event.outcome; }
 int sim_request(void) { return s.power_event.request; }
 int sim_record(void) { return d08_recorded(&s, s.power_event.request); }
 int sim_reason(void) { return s.power_event.reply.data[2]; }
-int sim_recover(void) { return d12_recover(&s, &n); }
 void sim_delay(unsigned delay) { s.power.cut_delay_ms = delay; }
-void sim_ready(int ready) { d12_payload_ready(&s, &n, ready); }
-void sim_monitor(void) { n.state = EA_MONITOR; }
-void sim_fault(void) { d12_fault(&s); }
 
 /* Deliberately narrow synthetic windows around the existing test vector.
  * None of these numbers are electrical limits. */
@@ -86,6 +128,8 @@ int sim_command(unsigned target, uint32_t now, unsigned mode)
     a.target = target;
     return d08_request(&s, &n, target, &a, now);
 }
+
+#endif
 
 #ifdef CHECK_GATES
 int main(void)
@@ -151,3 +195,14 @@ int main(void)
     return 0;
 }
 #endif
+
+/* During steady polling the endurance runner may jump to the next release
+ * only when there are no transactions or queued frames left to service. */
+int sim_idle(void)
+{
+    if (n.pending || s.probe || s.discovery_tx || s.stopping ||
+        rx.control.head != rx.control.tail || rx.routine.head != rx.routine.tail) return 0;
+    for (unsigned r = STOP; r < DISCOVERY; ++r)
+        if (s.tx[r].phase != FREE) return 0;
+    return 1;
+}
