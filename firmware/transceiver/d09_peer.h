@@ -99,6 +99,10 @@ static inline void d09_receive(d09_peer *s, const cf_frame *f, uint32_t now)
         d09_forget(s);
         goto reject;
     }
+    /* Traffic for a different boot cannot retire a request, replace the
+     * last reply, or renew the receive lease. */
+    if (in.type == D09_QUERY && (in.size != 4 || ul_u32(in.payload) != s->boot))
+        goto reject;
     s->pending = D09_IDLE;
     if (in.request <= s->request) {
         if (!s->cached || in.request != s->request || in.type != s->last.type ||
@@ -121,8 +125,7 @@ static inline void d09_receive(d09_peer *s, const cf_frame *f, uint32_t now)
             out.size = FI_SIZE;
             fi_payload(out.payload, s->boot, now);
             s->pending = D09_IDENTIFIED;
-        } else if (in.type == D09_QUERY && in.size == 4 && ul_u32(in.payload) == s->boot &&
-                   s->phase >= D09_IDENTIFIED) {
+        } else if (in.type == D09_QUERY && s->phase >= D09_IDENTIFIED) {
             s->report.uptime = now;
             out.type = D09_REPLY;
             out.size = D09_SIZE;

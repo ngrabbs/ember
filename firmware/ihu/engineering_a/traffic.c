@@ -116,8 +116,10 @@ static void invalidate(d12 *s, d12_route r)
 static void fail_transaction(d12 *s, d12_route r)
 {
     const d12_transaction *t = &s->tx[r];
-    if ((r == EPS || r == RADIO) && t->type == UL_FIRMWARE_INFO) {
-        /* A missing or rejected identity requires an explicit re-probe. */
+    if ((r == RADIO && t->type == UL_HELLO) ||
+        ((r == EPS || r == RADIO) && t->type == UL_FIRMWARE_INFO)) {
+        /* The radio may have consumed its one HELLO even if we missed
+         * the ACK. Require explicit discovery before starting over. */
         suspend_peer(s, r);
         return;
     }

@@ -72,11 +72,25 @@ static bool pins_ok(void)
     return (health->checks & 0xe0) == 0xe0;
 }
 
+/* Fault shutdown powers down all three drivers. The prepared RX profile
+ * has a different CLK1 setting and must never be restored here. */
+static bool shutdown_ok(void)
+{
+    uint8_t value;
+    if (!clock_read(3, &value) || value != 0xff) return false;
+    for (unsigned reg = 16; reg <= 18; ++reg)
+        if (!clock_read(reg, &value) || value != 0x80) return false;
+    return clock_read(0, &health->status);
+}
+
 /* Only a complete, successfully answered health transaction can advance
  * to RX. A lost session disables all outputs before starting over. */
 static void synchronize_rx(void)
 {
-    if (health->fault) return;
+    if (health->fault) {
+        if (!pins_ok() && health->mode != D09_UNVERIFIED) fault(D09_MUTE_FAILED);
+        return;
+    }
     if (!pins_ok()) {
         fault(D09_PIN_FAILED);
         return;
@@ -174,11 +188,16 @@ static bool service(void)
         next_check = time_us_64() + 20000;
         health->tec = can_read(14, 0x1c);
         health->rec = can_read(14, 0x1d);
-        if (!health->fault && !clock_ok(health->mode == D09_RX ? 0xfd : 0xff))
+        if (health->fault) {
+            /* Preserve the original cause and latch any loss of mute
+             * verification, even if retrying the shutdown succeeds. */
+            if (!shutdown_ok() && health->mode != D09_UNVERIFIED) fault(D09_MUTE_FAILED);
+        } else if (!clock_ok(health->mode == D09_RX ? 0xfd : 0xff))
             fault(health->mode == D09_RX ? D09_CLOCK_FAILED : D09_MUTE_FAILED);
     }
     health->eflg = can_read(14, 0x2d);
-    if ((can_read(14, 0x0e) & 0xe0) || can_read(14, 0x0f) != 8 || (health->eflg & 0xe0)) {
+    if (gpio_get(2) || (can_read(14, 0x0e) & 0xe0) ||
+        can_read(14, 0x0f) != 8 || (health->eflg & 0xe0)) {
         gpio_put(2, true);
         d09_forget(&radio);
         health->checks &= ~D09_CAN_A;
@@ -199,9 +218,11 @@ static bool service(void)
             if (left < budget) budget = left;
         }
         uint64_t deadline = (epoch + budget) * 1000;
-        bool ok = can_send_frame(&f, deadline);
-        d09_sent(&radio, ms(), ok);
-        if (!ok && !health->fault) fault(D09_CAN_FAILED);
+        can_tx_result result = can_transmit(&f, deadline);
+        /* Both failures discard the exchange and revoke RX. An ordinary
+         * arbitration loss allows recovery by a fresh operator probe. */
+        d09_sent(&radio, ms(), result == CAN_TX_SENT);
+        if (result == CAN_TX_FAILED && !health->fault) fault(D09_CAN_FAILED);
     }
     synchronize_rx();
     return health->mode == D09_RX && time_us_64() < decode_end;
@@ -223,6 +244,15 @@ static void listen(void)
         adc_run(true);
     } else if (!dma_channel_is_busy(channel)) {
         stop_capture();
+        /* FIFO bit 15 belongs to the captured conversion. A FIFO overrun
+         * after the DMA count reaches zero can affect only trailing data.
+         * Scan the entire window even if the decoder would stop at a clip. */
+        for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); ++i) {
+            if (samples[i] & ADC_FIFO_ERR_BITS) {
+                fault(D09_ADC_FAILED);
+                return;
+            }
+        }
         ++health->windows;
         rd_result result = {0};
         decode_end = time_us_64() + 500000;

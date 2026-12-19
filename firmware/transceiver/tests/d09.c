@@ -4,6 +4,7 @@ typedef unsigned dma_channel_config;
 static struct { uint32_t fifo, fcs; } adc;
 #define adc_hw (&adc)
 #define ADC_FCS_OVER_BITS 1
+#define ADC_FIFO_ERR_BITS 0x8000
 #define DMA_SIZE_16 1
 #define DREQ_ADC 36
 static bool busy, running;
@@ -39,6 +40,7 @@ static void reset(void)
     sim_us = next_check = decode_end = 0;
     capturing = busy = running = false;
     wire_count = enables = corrupt_enable = fail_at = call = 0;
+    tx_status = fail_fragment = bad_pin = 0;
     alias_cs = false;
 }
 
@@ -67,17 +69,22 @@ static void probe(uint32_t boot, uint16_t nonce, uint32_t at)
     frame(&f, at);
 }
 
-static ul_packet send_request(uint8_t type, uint32_t request, uint32_t at, uint32_t boot)
+static void issue(uint8_t type, uint32_t request, uint32_t at, uint32_t boot)
 {
     ul_packet p = {.type = type, .version = 1, .sender = 4096, .origin = 4096, .request = request};
     if (boot) { p.size = 4; ul_p32(p.payload, boot); }
     uint8_t wire[UL_WIRE_MAX];
     size_t n = ul_encode(&p, wire);
     cf_frame f;
-    unsigned before = wire_count;
     for (unsigned i = 0; cf_fragment(wire, n, CF_IHU_ID, request, i, &f); i++)
         frame(&f, at + i * 2);
     for (unsigned i = 13; i < 70; i++) step(at + i);
+}
+
+static ul_packet send_request(uint8_t type, uint32_t request, uint32_t at, uint32_t boot)
+{
+    unsigned before = wire_count;
+    issue(type, request, at, boot);
     ul_packet out = {0};
     if (before == wire_count) return out;
     ul_reader r = {0};
@@ -103,7 +110,8 @@ static void identify(void)
     assert(send_request(D09_QUERY, 2, 1400, radio.boot).type == UL_ERROR);
     ul_packet id = send_request(UL_FIRMWARE_INFO, 3, 2250, 0);
     assert(id.type == UL_FIRMWARE_INFO_ACK && fi_valid(id.payload, id.size));
-    assert(send_request(D09_QUERY, 4, 2400, 99).type == UL_ERROR);
+    assert(!send_request(D09_QUERY, 4, 2400, 99).type);
+    assert(radio.request == 3);
     assert(!enables && !levels[11]);
 }
 
@@ -161,10 +169,118 @@ static void deadlines(void)
     assert(!trial.length && !trial.request && trial.phase == D09_IDENTIFIED);
 }
 
+static void shutdown_readback(void)
+{
+    /* A successful fallback must not mask later loss of shutdown state. */
+    const unsigned pins[] = {3, 10, 16};
+    const uint8_t bits[] = {D09_B_STANDBY, D09_TX_LOW, D09_DATA_LOW};
+    for (unsigned i = 0; i < 8; ++i) {
+        live();
+        clock_regs[0] = 0x20;
+        step(4000);
+        assert(health->mode == D09_FAULT && clock_regs[3] == 0xff);
+        if (i == 0) clock_regs[3] = 0xfd;
+        else if (i <= 3) clock_regs[15 + i] = 0x4d;
+        else if (i == 4) fail_at = call + 1;
+        else bad_pin = pins[i - 5];
+        ul_packet h = send_request(D09_QUERY, 6, 4250, radio.boot);
+        assert(h.type == D09_REPLY && d09_valid(h.payload, h.size));
+        assert(h.payload[2] == D09_UNVERIFIED && h.payload[4] == 0);
+        assert(h.payload[29] == D09_CLOCK_FAILED && (h.payload[3] & D09_INHIBIT));
+        if (bad_pin) assert(!(h.payload[3] & bits[i - 5]));
+        bad_pin = 0;
+        step(4500);
+        assert(health->mode == D09_UNVERIFIED && !levels[11] && enables == 1);
+    }
+}
+
+static void adc_errors(void)
+{
+    const unsigned positions[] = {0, 16384, 32767};
+    for (unsigned i = 0; i < 3; ++i) {
+        live();
+        listen();
+        for (unsigned j = 0; j < 32768; ++j) samples[j] = 2048;
+        samples[0] = 0; /* clipping must not hide a later conversion error */
+        samples[positions[i]] |= ADC_FIFO_ERR_BITS;
+        busy = false;
+        listen();
+        assert(!running && !capturing && !levels[11] && clock_regs[3] == 0xff);
+        ul_packet h = send_request(D09_QUERY, 6, 4250, radio.boot);
+        assert(d09_valid(h.payload, h.size) && h.payload[2] == D09_FAULT);
+        assert(h.payload[29] == D09_ADC_FAILED && !health->windows && !health->decoded);
+        assert(health->mode == D09_FAULT && enables == 1);
+    }
+    live();
+    listen();
+    memset(samples, 0, sizeof(samples)); /* clipped, no conversion errors */
+    busy = false;
+    adc.fcs |= ADC_FCS_OVER_BITS; /* extra samples after DMA */
+    listen();
+    assert(health->windows == 1 && !health->decoded && health->mode == D09_RX);
+}
+
+static void can_failures(void)
+{
+    const unsigned indices[] = {0, 7, 13};
+    for (unsigned i = 0; i < 3; ++i) {
+        live();
+        unsigned before = wire_count, dropped = health->dropped;
+        tx_status = i ? 0x60 : 0x20; /* MLOA with or without ABTF */
+        fail_fragment = indices[i];
+        issue(D09_QUERY, 6, 4250, radio.boot);
+        assert(wire_count == before + indices[i] && health->dropped == dropped + 1);
+        assert(!radio.phase && !radio.length && !health->fault && !levels[11]);
+        assert(health->mode == D09_MUTED && clock_regs[3] == 0xff);
+        tx_status = 0;
+        assert(!send_request(D09_QUERY, 6, 4400, radio.boot).type);
+        probe(4096, 2, 4750);
+        assert(send_request(UL_HELLO, 7, 5250, 0).type == UL_HELLO_ACK);
+        assert(send_request(UL_FIRMWARE_INFO, 8, 6250, 0).type == UL_FIRMWARE_INFO_ACK);
+        assert(!levels[11] && enables == 1);
+        assert(send_request(D09_QUERY, 9, 7250, radio.boot).payload[2] == D09_MUTED);
+        assert(health->mode == D09_RX && levels[11] && enables == 2);
+    }
+    const uint8_t failures[] = {0x10, 0x40, 0x70, 8}; /* TXERR, abort, mixed, stuck */
+    for (unsigned i = 0; i < sizeof(failures); ++i) {
+        live();
+        tx_status = failures[i];
+        issue(D09_QUERY, 6, 4250, radio.boot);
+        assert(health->fault == D09_CAN_FAILED && health->mode == D09_FAULT);
+        assert(!radio.phase && !levels[11] && clock_regs[3] == 0xff);
+        if (tx_status == 8) assert(levels[2] && !(health->checks & D09_CAN_A));
+    }
+}
+
+static void wrong_target(void)
+{
+    live();
+    ul_packet saved = send_request(D09_QUERY, 6, 4250, radio.boot);
+    assert(saved.type == D09_REPLY && saved.payload[2] == D09_RX);
+    assert(!send_request(D09_QUERY, UINT32_MAX, 4400, radio.boot + 1).type);
+    assert(!send_request(D09_QUERY, 7, 4500, 0).type); /* missing target */
+    assert(radio.request == 6 && radio.renewed == 4250);
+    ul_packet dup = send_request(D09_QUERY, 6, 4600, radio.boot);
+    assert(dup.type == D09_REPLY && !memcmp(dup.payload, saved.payload, D09_SIZE));
+    assert(radio.renewed == 4250);
+    assert(send_request(D09_QUERY, 7, 5250, radio.boot).type == D09_REPLY);
+    assert(!send_request(D09_QUERY, UINT32_MAX, 6250, radio.boot + 1).type);
+    step(8250);
+    assert(!radio.phase && !levels[11]);
+    probe(4096, 2, 8750);
+    assert(send_request(UL_HELLO, 8, 9250, 0).type == UL_HELLO_ACK);
+    assert(!levels[11]);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
     deadlines();
+    shutdown_readback();
+    adc_errors();
+    can_failures();
+    wrong_target();
+    puts("PASS D09 shutdown readback, ADC conversion flags, arbitration, hard CAN faults and wrong boot");
     live();
     listen();
     assert(capturing && running);

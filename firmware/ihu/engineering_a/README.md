@@ -191,13 +191,16 @@ boot updates inventory without interrupting a healthy session, STOP or a
 camera job. A changed boot invalidates the session and sample and marks
 unfinished work unknown.
 
-**Session recovery.** A failed health or status poll clears `fresh` and
+**Session recovery.** If radio HELLO fails, repeat `probe radio` after
+checking the link. The Pico may already have consumed the one HELLO allowed
+by discovery. Failed firmware identity on EPS or radio also requires a new
+probe. A failed health or status poll clears `fresh` and
 blocks new simulated jobs. Suspend the session after three consecutive
 failed polls (a provisional bench setting), or if an otherwise matching
 poll reply identifies a different boot and the expected peer fails to
 complete that poll. A stray reply cannot install a boot. Healthy peers
 keep polling. Re-probe the affected peer, even for the same boot. Require
-HELLO, EPS identification where applicable and a new valid status report
+HELLO, EPS or radio identification where applicable and a new valid status report
 before resuming simulated jobs. On same-boot EPS reconnection with prior
 history, the first matched report establishes a counter baseline. Wait
 for an advancing controller report and new samples from each sensor

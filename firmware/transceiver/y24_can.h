@@ -90,22 +90,41 @@ static void can_modify(uint8_t reg, uint8_t mask, uint8_t value) {
     sleep_us(2); gpio_put(14, true);
 }
 
+#if TRANSCEIVER_ENGINEERING_A
+typedef enum { CAN_TX_FAILED = false, CAN_TX_SENT = true, CAN_TX_LOST } can_tx_result;
+static can_tx_result can_transmit(const cf_frame *f,uint64_t deadline) {
+#else
 static bool can_send_frame(const cf_frame *f,uint64_t deadline) {
+#endif
     if(time_us_64()>=deadline || (can_read(14,0x0e)&0xe0)!=0)return false;
     can_write(14,0x30,0);can_modify(0x2c,4,0);
     uint8_t header[]={(uint8_t)(f->id>>3),(uint8_t)(f->id<<5),0,0,f->size};
     for(unsigned i=0;i<5;i++)can_write(14,0x31+i,header[i]);
     for(unsigned i=0;i<f->size;i++)can_write(14,0x36+i,f->data[i]);
 #if TRANSCEIVER_ENGINEERING_A
-    if (time_us_64() >= deadline) return false;
+    if (time_us_64() >= deadline) return CAN_TX_FAILED;
 #endif
     can_write(14,0x30,8);
     for(unsigned poll=0;poll<50 && time_us_64()<deadline;poll++) {
         uint8_t ctrl=can_read(14,0x30);
-        if(!(ctrl&8))return !(ctrl&0x70) && (can_read(14,0x2c)&4);
+        if (!(ctrl & 8)) {
+#if TRANSCEIVER_ENGINEERING_A
+            /* A higher priority ID can win in one-shot mode. ABTF may
+             * accompany MLOA. Never relax TXERR or controller faults. */
+            if ((ctrl & 0x30) == 0x20 && !can_read(14, 0x2d) &&
+                !(can_read(14, 0x0e) & 0xe0) && can_read(14, 0x0f) == 8)
+                return CAN_TX_LOST;
+#endif
+            return !(ctrl & 0x70) && (can_read(14,0x2c)&4);
+        }
         sleep_ms(1);
     }
-    can_write(14,0x30,0);return false;
+    can_write(14,0x30,0);
+#if TRANSCEIVER_ENGINEERING_A
+    /* Isolate an outstanding request if the abort cannot be confirmed. */
+    if (can_read(14, 0x30) & 8) gpio_put(2, true);
+#endif
+    return false;
 }
 
 /* Readiness means responsive CAN configuration registers, not a rail measurement.

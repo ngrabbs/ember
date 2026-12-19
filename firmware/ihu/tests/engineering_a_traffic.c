@@ -1008,6 +1008,47 @@ static void eps_reconnect(void)
 #define FW_GIT "00112233445566778899aabbccddeeff00112233"
 #include "../../transceiver/d09_peer.h"
 
+static void radio_hello_loss(void)
+{
+    /* Lose each ACK fragment in turn after the Pico has sent it, then
+     * exercise explicit rejection and a failed local CAN submission. */
+    enum { ACK_FRAMES = 6, REJECT = ACK_FRAMES, TX_FAIL };
+    for (unsigned failure = 0; failure <= TX_FAIL; ++failure) {
+        reset(0);
+        d09_peer peer = {.boot = 42, .report = {.checks = D09_READY, .enable = 0xff,
+                                                .cnf = {0, 0xf0, 0x86}}};
+        assert(d12_probe(&s, &n, 2, 0));
+        for (unsigned at = 0; at < 5350; ++at) {
+            if (at == 1250 && failure == REJECT) peer.allow_hello = false;
+            if (at == 2750) assert(d12_probe(&s, &n, 2, at));
+            delay = at == 1250 && failure == TX_FAIL;
+            d12_route r = tick(at);
+            if (delay) {
+                assert(r == RADIO);
+                d12_confirm(&s, &n, RADIO, at, false);
+            } else if (r != ROUTES) {
+                assert(r == RADIO || r == DISCOVERY);
+                d09_receive(&peer, &last, at);
+            }
+            cf_frame f;
+            if (d09_next(&peer, at, &f)) {
+                bool lose = at < 1500 && f.id == CF_COMMS_ID &&
+                            failure < ACK_FRAMES && f.data[3] == failure;
+                if (!lose) d12_push(&rx, &f, at + 1);
+                d09_sent(&peer, at, true);
+            }
+            if (at >= 1500 && at < 2750) {
+                assert(r == ROUTES && s.peer[RADIO].needs_probe);
+                assert(!s.peer[RADIO].session && !s.radio.identified && !s.peer[RADIO].fresh);
+            }
+            if (at < 5250) assert(peer.phase != D09_LIVE);
+        }
+        assert(s.stats[RADIO].timeout == (failure < ACK_FRAMES));
+        assert(s.stats[RADIO].rejected == (failure == REJECT));
+        assert(s.peer[RADIO].fresh && s.radio.identified && peer.phase == D09_LIVE);
+    }
+}
+
 static void radio_link(void)
 {
     reset(0);
@@ -1078,6 +1119,8 @@ static void radio_link(void)
 
 int main(void)
 {
+    radio_hello_loss();
+    puts("PASS D09 lost HELLO acknowledgements, rejection, local TX failure and explicit recovery");
     radio_link();
     puts("PASS D09 paired IHU/Y24 discovery, identity, health, invalid reports and loss");
     eps_integration();

@@ -454,7 +454,17 @@ def check_traffic(image, symbols, pair, snapshot_size):
     board.call('ea_poll', 4500)
     out = serial(board)
     assert 'D09 live=0 health=historical' in out and 'Y24=receive_only' not in out
-    print('PASS D09 linked radio identity, RX-only health and failed poll on UART')
+    query = request(board, 5250, 0xa8, 7, 0x710)
+    fault = bytearray(rx)
+    fault[2:5] = bytes([3, 0xf7, 0])  # unverified, clock check cleared, reg3 unknown
+    fault[29] = 2  # first fault was the clock
+    for i, f in enumerate(fragments(Packet(0xa9, 42, query.origin, query.request, bytes(fault)))):
+        t = 5280 + 2 * i
+        incoming(board, F0, RX0, 0x711, f, t)
+        board.call('ea_poll', t)
+    out = serial(board)
+    assert 'Y24=mute_unverified fault=2 tx_inhibited=1' in out and 'Y24=receive_only' not in out
+    print('PASS D09 linked radio identity, RX-only health, failed poll and unverified mute on UART')
 
     for arrival, sampled in [(3249, 3249), (3250, 3250), (3250, 3249)]:
         board = primary()

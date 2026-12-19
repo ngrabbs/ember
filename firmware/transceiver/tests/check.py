@@ -39,7 +39,9 @@ static int levels[30], directions[30], initialized[30], call, fail_at;
 static uint8_t clock_regs[256], addr, corrupt_enable;
 static uint64_t sim_us;
 static unsigned wire_count, enables;
-static bool gpio_get(unsigned pin) {return levels[pin]==1;}
+static unsigned bad_pin, fail_fragment;
+static uint8_t tx_status;
+static bool gpio_get(unsigned pin) {return (levels[pin]==1) != (pin==bad_pin);}
 #else
 static uint8_t readback = 255;
 #endif
@@ -95,7 +97,13 @@ static int spi_write_read_blocking(int i,const uint8_t *tx,uint8_t *rx,int n) {
  assert((levels[14]==0&&levels[15]==1)||(levels[15]==0&&levels[14]==1));
  assert(levels[3]==1&&levels[10]==0);
  if(levels[2]==0) assert((regs[0][14]&0xe0)==0x60||(regs[0][14]&0xe0)==0);
- if(levels[2]==0) assert(!(regs[0][0x30]&8)&&!(regs[0][0x40]&8)&&!(regs[0][0x50]&8));
+ if(levels[2]==0) {
+#if TRANSCEIVER_ENGINEERING_A
+  if(tx_status != 8)
+#endif
+   assert(!(regs[0][0x30]&8));
+  assert(!(regs[0][0x40]&8)&&!(regs[0][0x50]&8));
+ }
  unsigned which=alias_cs?0:(levels[14]==0?0:1);
  uint8_t *r=regs[which];
  if(tx[0]==5) {r[tx[1]]=(r[tx[1]]&~tx[2])|(tx[3]&tx[2]);return n;}
@@ -106,6 +114,9 @@ static int spi_write_read_blocking(int i,const uint8_t *tx,uint8_t *rx,int n) {
   assert((v&0xe0)==0x80||(v&0xe0)==0x40||(v&0xe0)==0x60||(v&0xe0)==0);
   if(!refuse_mode) {r[0x0e]=v&0xe0;r[addr]=v;}
  } else {
+#if TRANSCEIVER_ENGINEERING_A
+  if(addr==0x30 && !v && tx_status==8 && (r[addr]&8)) return n; /* stuck TXREQ */
+#endif
   r[addr]=v;
   if(addr==0x30&&(v&8)) {
    assert((r[0x0e]&0xe0)==0x40 || (r[0x0e]&0xe0)==0);
@@ -113,6 +124,11 @@ static int spi_write_read_blocking(int i,const uint8_t *tx,uint8_t *rx,int n) {
    if((r[0x0e]&0xe0)==0) {
     unsigned id=(r[0x31]<<3)|(r[0x32]>>5);
     assert((id==0x702 || id==0x711) && which==0);
+    if(tx_status && id==0x711 && r[0x39]==fail_fragment) {
+     r[0x30]=tx_status;
+     if(!(tx_status&8)) r[0x2c]|=4;
+     return n;
+    }
     ++wire_count;
    }
 #endif
