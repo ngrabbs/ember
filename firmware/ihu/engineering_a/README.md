@@ -38,8 +38,9 @@ python3 firmware/ihu/tests/engineering_a_arm.py "$build"
 The host tests exercise the production record decoder and authority logic
 using synthetic UIDs. The scheduler tests use simulated peripherals and
 skip if the kernel variable is unset. The ARM test executes the linked
-board functions and ST HAL with simulated registers. It does not model
-reset pin levels, flash physics, arbitration or electrical behavior.
+board functions, NMI vector, UART interrupt, console parser and ST HAL
+with simulated registers. It does not model reset pin levels, flash physics,
+arbitration or electrical behavior.
 
 ## Provision a pair offline
 
@@ -53,37 +54,52 @@ use a mass erase or the standalone board's flashing recipe.
 | --- | --- |
 | `0x08000000–0x0807AFFF` | Application, at most 492 KiB. Preserve both regions below on updates. |
 | `0x0807B000–0x0807BFFF` | Dedicated 4 KiB assignment area. Write and read back exactly 40 bytes at the start. |
-| `0x0807C000–0x0807FFFF` | 16 KiB boot journal, initially erased. Firmware only appends. |
+| `0x0807C000–0x0807FFFF` | 16 KiB journal with a 40-byte identity header and 2,043 boot slots. Initially erased. |
 
 1. Identify both physical positions independently. Record the three 32-bit
    UID words at increasing addresses as **24 hex digits in UART order**,
    eight digits per word. A raw little-endian byte dump reverses each word.
    An unassigned node reports its UID over USART5 at 115200 8N1 and stays
    silent on CAN. Use the full revision, dirty flag and image hash for both.
-2. Select a unique nonzero 32-bit assembly number. Set the shell variables
-   below to the recorded values and a private directory outside Git.
-   Only use `new` for first commissioning. It creates a new directory
-   containing `A.bin` and `B.bin` and defaults to A as sole primary.
-3. With both nodes off the bus, program the shared application and the
-   matching record at their respective addresses. Verify the application
-   against the build and obtain independent assignment dumps from each MCU.
-   Verify both dumps against the same pair before connecting the stack.
+2. Choose one private, controlled register directory outside Git for the team
+   and a unique nonzero 32-bit assembly number. Set `REGISTER`, `ASSEMBLY`,
+   `UID_A` and `UID_B` accordingly. Never issue from a copy of the register.
+   Use `new` only for first commissioning. A starts as sole primary.
 
 ```sh
 tool=firmware/ihu/engineering_a/provision.py
-python3 "$tool" new --assembly "$ASSEMBLY" --uid-a "$UID_A" --uid-b "$UID_B" --out "$PAIR"
-python3 "$tool" verify --pair "$PAIR" --node A --uid "$UID_A" --readback "$DUMP_A"
-python3 "$tool" verify --pair "$PAIR" --node B --uid "$UID_B" --readback "$DUMP_B"
+python3 "$tool" new --register "$REGISTER" --assembly "$ASSEMBLY" \
+  --uid-a "$UID_A" --uid-b "$UID_B"
 ```
 
-The tool never programs a board. Each big-endian record contains `EIH1`,
+3. Use the printed revision as `REV`. The records are
+   `$REGISTER/$ASSEMBLY/$REV/A.bin` and `B.bin`. Each revision gets one
+   exclusive directory. A renewal and transfer from the same revision
+   cannot both succeed. Keep history intact. A missing or partial revision
+   requires operator investigation before proceeding.
+4. Isolate both nodes from the bus. Program the same application and each
+   matching record at their respective addresses. Verify the application
+   against the build. Obtain independent 40-byte SWD dumps from both MCUs
+   as `DUMP_A` and `DUMP_B`. Confirm the observed UIDs and verify both
+   dumps together against that same, current revision.
+
+```sh
+python3 "$tool" verify --register "$REGISTER" --assembly "$ASSEMBLY" \
+  --revision "$REV" --uid-a "$UID_A" --uid-b "$UID_B" \
+  --readback-a "$DUMP_A" --readback-b "$DUMP_B"
+```
+
+The tool never programs a board. Each big-endian record contains `EIH2`,
 position and primary (one byte each, A = 1, B = 2), revision and assembly
 (four bytes each), both 12-byte UIDs in A/B order, then CRC-16/CCITT-FALSE
-over bytes 0–37. Pair validation rejects mixed revisions and conflicting
-primary assignments. Each MCU independently checks its own record and UID.
-A valid old primary on a different MCU cannot be detected locally. Control
-of the pair, physical isolation and independent readback are essential.
-Neither a UID, a CRC nor a CAN ID authenticates a sender.
+over bytes 0–37. The earlier, unreleased `EIH1` format and its journal
+are incompatible. Keep any such prototypes isolated for controlled service.
+Do not reuse the same revision or lose the previous commissioning history.
+
+Each MCU checks its UID and local history. A node cannot detect a separately
+flashed primary on another device. Physical isolation, one register and
+independent readbacks remain essential. Neither a UID, a CRC nor a CAN ID
+authenticates a sender.
 
 ### Manual replacement
 
@@ -91,37 +107,53 @@ Neither a UID, a CRC nor a CAN ID authenticates a sender.
    that A's rail is off, its interface is passive and there is no backfeed.
    Stop if the bus is held dominant. Invalidate previous permissions, peer
    sessions, queued actions, shutdown replies, delays and cuts at every endpoint.
-2. Retire the active pair in the assembly register. With A isolated, run
-   `python3 "$tool" transfer --previous "$PAIR" --isolated A --out "$NEXT"`.
+2. With A isolated and `REV` set to the current revision, run
+   `python3 "$tool" transfer --register "$REGISTER" --assembly "$ASSEMBLY" --revision "$REV" --isolated A`.
    The tool checks the retiring primary and advances the revision. The
    operator must confirm actual isolation. There is no live role command.
 3. Keep both nodes off the bus while replacing the records. Retire A's
-   primary record first on an isolated fixture. Repeat both readback checks
-   with `$NEXT` and fresh dumps. If A cannot be serviced, quarantine it
-   physically and keep paired acceptance open. Never reconnect a stale primary.
+   primary record first on an isolated fixture. Verify A boots as monitor
+   at the new revision so its journal records the change, then disconnect
+   it again. Set `REV` to the new revision and repeat paired verification
+   with fresh dumps. If A cannot be serviced, quarantine it physically and
+   keep paired acceptance open. Never reconnect a stale primary.
 4. Keep JP3 open and A isolated. Requalify B alone on JP4 as primary from
    reset. Reconcile endpoint state before any later service qualification.
    Returning to A requires another powered-down transfer with B isolated
-   and the latest pair as input. Never reinstall a previous revision.
+   and the latest revision as input. Never reinstall a previous revision.
 
 ### Boot journal service
 
-Each valid startup consumes one of 2,048 doublewords per MCU before CAN
-starts. Each entry contains the 32-bit boot ID and its complement. The ID
-uses the configuration revision (20 bits, 1 through `0xffffe`), position
-(A = 0, B = 1) and slot (11 bits). IDs are scoped to the commissioned pair.
-A gap, bad complement, wrong position, revision rollback against recorded
-entries, failed write/readback or full journal blocks CAN. Investigate
-repeated resets before servicing the board.
+The first five doublewords preserve the commissioning record. They bind the
+assembly, physical node and both UIDs for the life of the journal. Each
+valid startup adds a 32-bit entry and its complement in one doubleword.
+The entry stores revision (20 bits, 1 through `0xffffe`), primary (A = 0,
+B = 1) and boot slot (11 bits, 0–2,042). The boot ID on CAN uses the same
+revision and slot with physical position in place of primary. IDs are
+scoped to the commissioned pair. A repeated revision must keep the same
+primary. A conflict, rollback, failed write, incomplete header, gap or
+exhausted journal blocks CAN.
 
-Preserve journals across normal transfers and updates. If journal service
-is necessary, isolate both nodes, recover the latest trusted pair and
-advance its revision with `python3 "$tool" renew --previous "$PAIR" --out "$NEXT"`.
-Keep roles unchanged. Verify the new records before a controlled journal
-erase with the target halted. Invalidate all old sessions and repeat
-qualification. Never erase and reuse the same revision. An erased journal
-cannot detect a rollback. If commissioning history is uncertain or revision
-space is exhausted, keep the assembly out of service.
+The firmware checks both flash banks before writing and after readback.
+An ECC flag inhibits CAN. A non-maskable interrupt (NMI) forces TX recessive,
+resets FDCAN and requests a system reset. A retained SRAM marker blocks the
+next startup before the assignment or journal is read. Capture `fault=nmi`
+and the first reset reason. The low two bits of `45414e40` through
+`45414e43` indicate double-error flags in banks 1 and 2 respectively.
+The marker survives warm resets. It is not guaranteed across power loss.
+Keep the affected unit isolated and investigate the fault before clearing
+`ea_nmi_latch` on a halted board during local service.
+
+Preserve journals across transfers and ordinary updates. For journal
+service isolate both nodes and recover the current trusted register.
+Advance the revision without changing roles using
+`python3 "$tool" renew --register "$REGISTER" --assembly "$ASSEMBLY" --revision "$REV"`.
+Use the newly printed revision for paired verification. Keep the targets
+halted from record replacement through verification and controlled journal
+erase. Never boot a new revision and then erase its history for reuse.
+Invalidate all old sessions and repeat qualification. An erased journal
+cannot detect a rollback. If history is uncertain or revision space is
+exhausted, keep the assembly out of service.
 
 ## Observe startup and qualify on hardware
 
@@ -134,14 +166,18 @@ space is exhausted, keep the assembly out of service.
   controls transceiver S. FDCAN2 stays inactive and PB1 stays high.
 - Capture the startup line or enter `status`. Record UID, position, assigned
   primary, assembly revision, state, fault, reset reason, boot ID and build.
-  A zero boot ID means no allocation. Other text only requests status except
+  A zero boot ID means no verified allocation. Other text only requests status except
   for the exact lines `probe eps` and `probe radio`. The primary can send
   one `0x700` probe per two seconds to node 1 or 2 with a one-second reply
   window and no retries. Use an active simulator for acknowledgements.
+  Framing, noise, overrun and receive ring losses increment `uart_losses`
+  and invalidate the line through a clean delimiter. Send a fresh command.
 - Inventory shows a matching discovery reply at the primary or a probe
   matching the expected revision and position at the monitor. A short nonce
   can repeat. Inventory grants no permission. The registry marks observations
-  stale after 30 seconds while preserving the last timestamp. Unrelated frames
+  stale after 30 seconds. The monitor ignores older boots and repeated or
+  decreasing nonces within one boot. On a bus fault it preserves the last
+  observed boot, nonce and timestamp as stale until reset. Unrelated frames
   update only the general receive counters. This is a diagnostic age.
   B's loss alarm threshold remains open. On CAN mode, timing, bus-off or
   receive overrun faults the node latches silent until reset.

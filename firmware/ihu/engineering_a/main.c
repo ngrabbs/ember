@@ -42,19 +42,21 @@ static void diagnostics(void *arg)
         console_progress = ihu_milliseconds();
         if (xQueueReceive(snapshots, &n, pdMS_TO_TICKS(50)) != pdPASS) continue;
         static const char *const states[] = {"SILENT", "MONITOR", "SAFE"};
-        static const char *const faults[] = {"none", "record", "uid", "journal", "clock", "can", "bus"};
-        char text[448];
+        static const char *const faults[] = {
+            "none", "record", "uid", "journal", "clock", "can", "bus", "ecc", "nmi"
+        };
+        char text[512];
         uint32_t age = ihu_milliseconds() - n.last_rx;
         int size = snprintf(text, sizeof(text),
             "D04 uid=%s assembly=%" PRIu32 " revision=%" PRIu32 " node=%u primary=%u "
             "state=%s fault=%s boot=%" PRIu32 " reset=%08" PRIx32 " fw=%s git=%s dirty=%u "
             "rx=%" PRIu32 " last_id=%03x rx_age_ms=%" PRIu32 " "
             "nonce=%u pending=%u inventory=%s observed_boot=%" PRIu32
-            " seen_ms=%" PRIu32 " stack_free_words=%u/%u\r\n",
+            " seen_ms=%" PRIu32 " observed_nonce=%u uart_losses=%" PRIu32 " stack_free_words=%u/%u\r\n",
             uid, n.assembly, n.revision, n.position, n.primary, states[n.state], faults[n.fault],
             n.boot, ihu_reset_reason(), FW_VERSION, FW_GIT, FW_DIRTY,
             n.received, n.last_id, age, n.nonce, n.pending, dr_states[n.observation.state],
-            n.observation.boot, n.observation.last_seen,
+            n.observation.boot, n.observation.last_seen, n.observed_nonce, ihu_console_losses(),
             (unsigned)uxTaskGetStackHighWaterMark(can_handle),
             (unsigned)uxTaskGetStackHighWaterMark(NULL));
         if (size > 0 && (size_t)size < sizeof(text)) {
@@ -79,10 +81,11 @@ static void service(void *arg)
     ea_node node;
     ea_board_start(&node);
     /* Discard input received while validating the assignment. */
-    while (ihu_console_read() >= 0) {}
+    bool discard = false;
+    int byte;
+    while ((byte = ihu_console_read()) >= 0) discard = byte != '\r' && byte != '\n';
     publish(&node);
     uint32_t last_check = ihu_milliseconds();
-    bool discard = false;
     char line[24];
     size_t used = 0;
     for (;;) {

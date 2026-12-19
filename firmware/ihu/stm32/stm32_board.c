@@ -8,7 +8,13 @@
 #include "task.h"
 
 enum { CORE_HZ = 16000000u, UART_BAUD = 115200u, RX_SIZE = 128u, I2C_TIMEOUT_MS = 10u };
+#ifdef IHU_ENGINEERING_A
+static volatile uint8_t uart_rx[RX_SIZE];
+static volatile uint32_t rx_losses;
+uint32_t ihu_console_losses(void) { return rx_losses; }
+#else
 static uint8_t uart_rx[RX_SIZE];
+#endif
 static volatile uint8_t rx_head, rx_tail;
 #ifndef IHU_ENGINEERING_A
 static I2C_HandleTypeDef i2c;
@@ -85,6 +91,27 @@ void ihu_board_init(void)
 void USART3_4_5_6_LPUART1_IRQHandler(void)
 {
     uint32_t status = USART5->ISR;
+#ifdef IHU_ENGINEERING_A
+    /* Reserve the last free slot for a non-ASCII loss marker. A full
+     * ring therefore already ends in a marker. Never splice the text
+     * on either side of a lost byte into a valid probe. */
+    uint32_t errors = status & (USART_ISR_FE | USART_ISR_NE | USART_ISR_ORE);
+    /* Clear only faults observed in this snapshot. New faults still need
+     * a loss marker on the next interrupt. ISR and ICR bits correspond. */
+    USART5->ICR = errors & (USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF);
+    if ((status & USART_ISR_RXNE_RXFNE) || errors) {
+        uint8_t byte = (status & USART_ISR_RXNE_RXFNE) ? (uint8_t)USART5->RDR : 0;
+        uint8_t next = (rx_head + 1u) % RX_SIZE;
+        if (errors || next == rx_tail || (next + 1u) % RX_SIZE == rx_tail) {
+            rx_losses++;
+            byte = 0xff;
+        }
+        if (next != rx_tail) {
+            uart_rx[rx_head] = byte;
+            rx_head = next;
+        }
+    }
+#else
     if (status & USART_ISR_RXNE_RXFNE) {
         uint8_t byte = (uint8_t)USART5->RDR;
         uint8_t next = (rx_head + 1u) % RX_SIZE;
@@ -94,6 +121,7 @@ void USART3_4_5_6_LPUART1_IRQHandler(void)
         }
     }
     USART5->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
+#endif
 }
 
 int ihu_console_read(void)

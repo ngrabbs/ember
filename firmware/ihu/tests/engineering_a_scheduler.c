@@ -24,6 +24,7 @@ void ihu_watchdog_start(void) { started = true; }
 void ihu_watchdog_feed(void) { feeds++; }
 uint32_t ihu_milliseconds(void) { return (uint32_t)xTaskGetTickCount(); }
 uint32_t ihu_reset_reason(void) { return 42; }
+uint32_t ihu_console_losses(void) { return 0; }
 _Noreturn void ihu_board_reset(uint32_t reason)
 {
     assert(stall && holds >= 2 && reason == 0x49485506u && feeds);

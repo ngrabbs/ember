@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ
 from unicorn.arm_const import UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_PC
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'engineering_a'))
@@ -20,6 +20,7 @@ CCCR, NBTP, PSR, IR, TXBRP, TXBAR = [0x40006400 + i for i in (0x18, 0x1c, 0x44, 
 INIT, MON, DAR = 1, 32, 64
 FLASH, KEYR, SR, CR, OPTR = 0x08000000, 0x40022008, 0x40022010, 0x40022014, 0x40022020
 UID, SIZE, RCC_CR = 0x1fff7590, 0x1fff75e0, 0x40021000
+ASSIGNMENT, JOURNAL = 0x0807b000, 0x0807c000
 NODE, RETURN = 0x20018000, 0x08078000
 
 
@@ -79,6 +80,104 @@ class Board:
         assert not self.call('ea_send_probe', 1, 3000)
 
 
+def check_flash(image, symbols, pair):
+    for register in (0x40022018, 0x4002201c):  # ECCR and ECC2R
+        for readback in (False, True):
+            board = Board(image, symbols, pair.a, pair.record('A'))
+
+            def correct(cpu, access, address, size, value, user):
+                if not readback or board.get(JOURNAL + 40) != 0xffffffff:
+                    board.put(register, 1 << 30)
+
+            start = JOURNAL + 40 if readback else ASSIGNMENT
+            board.cpu.hook_add(UC_HOOK_MEM_READ, correct, begin=start, end=start + 7)
+            board.call('ea_board_start')
+            assert board.get(register) & (1 << 30)
+            assert board.get(JOURNAL + 40) == (0x1000 if readback else 0xffffffff)
+            assert not any(event == 'start' for event, _ in board.trace)
+            board.assert_silent()
+
+        # Invoke the linked NMI vector, then model reset with only .noinit retained.
+        board = Board(image, symbols, pair.a, pair.record('A'))
+        board.call('ea_board_start')
+        vector = board.get(FLASH + 8)
+        assert vector == symbols['NMI_Handler'] | 1
+        board.put(register, 1 << 31)
+        board.cpu.mem_map(0xe000e000, 0x1000)
+        board.cpu.reg_write(UC_ARM_REG_SP, 0x20020000)
+        board.cpu.emu_start(vector, RETURN, count=1000)
+        assert board.get(0xe000ed0c) == 0x05fa0004  # SYSRESETREQ
+        assert board.get(GPIOA) >> 24 & 3 == 1
+        latch = symbols['ea_nmi_latch']
+        assert symbols['_ebss'] <= latch < symbols['_heap_start']
+        assert board.get(latch) == (0x45414e41 if register == 0x40022018 else 0x45414e42)
+        warm = Board(image, symbols, pair.a, pair.record('A'))
+        warm.put(latch, board.get(latch))
+        reads = []
+        warm.cpu.hook_add(UC_HOOK_MEM_READ, lambda *args: reads.append(args[2]),
+                          begin=ASSIGNMENT, end=FLASH + 0x7ffff)
+        warm.call('ea_board_start')
+        warm.assert_silent()
+        assert not reads and warm.get(JOURNAL) == 0xffffffff
+
+    # A already saw revision 2 retire it. A second revision 2 must not reinstate it.
+    board = Board(image, symbols, pair.a, pair.transfer('A').record('A'))
+    board.call('ea_board_start')
+    assert board.trace[-1] == ('start', MON)
+    restart = Board(image, symbols, pair.a, pair.renew().record('A'))
+    restart.cpu.mem_write(JOURNAL, bytes(board.cpu.mem_read(JOURNAL, 0x4000)))
+    restart.call('ea_board_start')
+    restart.assert_silent()
+    assert restart.get(JOURNAL + 48) == 0xffffffff
+
+
+def check_console(image, symbols, pair):
+    # Run the production CAN worker, UART ISR, line parser, driver and HAL.
+    # Substitute a successful snapshot queue and step one delay at a time.
+    def start(position):
+        board = Board(image, symbols, pair.a if position == 'A' else pair.b, pair.record(position))
+        cpu = board.cpu
+        cpu.reg_write(UC_ARM_REG_SP, 0x2001e000)
+        cpu.reg_write(UC_ARM_REG_LR, RETURN | 1)
+        cpu.emu_start(symbols['service'] | 1, symbols['xQueueGenericSend'], count=500000)
+        assert cpu.reg_read(UC_ARM_REG_PC) == symbols['xQueueGenericSend']
+        cpu.reg_write(UC_ARM_REG_R0, 1)  # initial startup snapshot
+
+        def snapshot(cpu, address, size, user):
+            cpu.reg_write(UC_ARM_REG_R0, 1)
+            cpu.reg_write(UC_ARM_REG_PC, cpu.reg_read(UC_ARM_REG_LR))
+
+        queue = symbols['xQueueGenericSend']
+        cpu.hook_add(UC_HOOK_CODE, snapshot, begin=queue, end=queue)
+        return board
+
+    def line(board, data, error=0):
+        cpu = board.cpu
+        context = cpu.context_save()
+        for index, byte in enumerate(data):
+            board.put(0x4000501c, 32 | (error if index == 5 else 0))  # USART5 ISR
+            board.put(0x40005024, byte)  # RDR
+            board.call('USART3_4_5_6_LPUART1_IRQHandler')
+        cpu.context_restore(context)
+        for _ in range(1 + len(data) // 16):
+            cpu.emu_start(cpu.reg_read(UC_ARM_REG_LR), symbols['vTaskDelay'], count=50000)
+            assert cpu.reg_read(UC_ARM_REG_PC) == symbols['vTaskDelay']
+
+    for node in ('A', 'B'):
+        for error, data in [(2, b'probeX eps\n'), (4, b'probeX eps\n'), (8, b'probe eps\n'),
+                            (0, b'\n' * 117 + b'probe epsX\n')]:
+            board = start(node)
+            line(board, data, error)
+            if not error:
+                line(board, b'\n')  # delimiter lost when the ring was full
+            assert not board.get(TXBAR)
+            saved = board.cpu.context_save()
+            assert board.call('ihu_console_losses') > 0
+            board.cpu.context_restore(saved)
+            line(board, b'probe eps\n')
+            assert board.get(TXBAR) == (1 if node == 'A' else 0)
+
+
 def check(directory):
     elf = directory / 'ihu-engineering-a.elf'
     lines = subprocess.check_output(['arm-none-eabi-nm', elf], text=True).splitlines()
@@ -97,7 +196,8 @@ def check(directory):
         for node, identity in [('A', pair.a), ('B', pair.b)]:
             board = Board(image, symbols, identity, config.record(node))
             board.call('ea_board_start')
-            assert board.get(0x0807c000) == (config.revision << 12) | ((node == 'B') << 11)
+            assert board.cpu.mem_read(JOURNAL, 40) == config.record(node)
+            assert board.get(JOURNAL + 40) == (config.revision << 12) | ((config.primary == 'B') << 11)
             assert board.get(CR) & (1 << 31)
             assert board.get(NBTP) == 0x02010c01 and board.get(CCCR) & DAR
             if config.primary == node:
@@ -119,6 +219,9 @@ def check(directory):
         board.put(register, value)
         board.call('ea_poll', 1000)
         board.assert_silent()
+    check_flash(image, symbols, pair)
+    check_console(image, symbols, pair)
+    print('PASS flash banks, NMI lockout, role history and damaged UART lines')
     print('PASS Engineering A ARM startup, pin ordering, role transfer and fault inhibition')
 
 

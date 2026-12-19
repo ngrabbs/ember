@@ -5,7 +5,7 @@ void ea_inhibit(ea_node *n, ea_fault reason)
     n->state = EA_SILENT;
     n->fault = reason;
     n->pending = 0;
-    n->observation = (dr_status){0};
+    if (n->observation.seen) n->observation.state = DR_STALE;
 }
 
 static bool valid_uid(const uint8_t *uid)
@@ -14,28 +14,58 @@ static bool valid_uid(const uint8_t *uid)
     return memcmp(uid, zero, 12) && memcmp(uid, "\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff", 12);
 }
 
-/* A slot is consumed exactly once. Never erase, wrap or repair in firmware.
- * A torn write, gap, rollback or exhausted journal needs local service. */
-static bool reserve_boot(ea_node *n, const volatile uint64_t *journal, ea_append append)
+/* The first five doublewords pin the assembly, position and both UIDs for
+ * this journal. The remaining entries encode revision, primary and index,
+ * each with its complement. The on-wire boot ID uses physical position. */
+static bool reserve_boot(ea_node *n, const uint8_t *record, const volatile uint64_t *journal,
+                         ea_append append)
 {
-    unsigned next = 0;
+    uint8_t initial[EA_RECORD_BYTES];
+    bool empty = true;
+    for (unsigned i = 0; i < EA_HEADER_WORDS; i++) {
+        uint64_t word = journal[i];
+        if (word != UINT64_MAX) empty = false;
+        memcpy(initial + i * 8, &word, 8);
+    }
     uint32_t previous = 0;
-    for (unsigned i = 0; i < EA_SLOTS; ++i) {
+    unsigned primary = 0;
+    if (!empty) {
+        if (memcmp(initial, record, 5) || memcmp(initial + 10, record + 10, 28) ||
+            ul_crc(initial, 38) != ul_u16(initial + 38)) return false;
+        previous = ul_u32(initial + 6);
+        primary = initial[5];
+        if (!previous || previous > n->revision || (primary != 1 && primary != 2)) return false;
+    }
+
+    unsigned next = 0;
+    for (unsigned i = EA_HEADER_WORDS; i < EA_SLOTS; ++i) {
         uint64_t word = journal[i];
         if (word == UINT64_MAX) continue;
-        uint32_t boot = (uint32_t)word;
-        uint32_t revision = boot >> 12;
-        if (i != next || (uint32_t)(word >> 32) != ~boot ||
-            (boot & 0xfffu) != ((n->position - 1u) << 11 | i) ||
-            !revision || revision < previous || revision > n->revision) return false;
+        uint32_t entry = (uint32_t)word;
+        uint32_t revision = entry >> 12;
+        unsigned role = 1u + ((entry >> 11) & 1u);
+        if (empty || i != EA_HEADER_WORDS + next || (entry & 0x7ffu) != next ||
+            (uint32_t)(word >> 32) != ~entry || revision < previous || revision > n->revision ||
+            (!next && revision != previous) || (revision == previous && role != primary))
+            return false;
         previous = revision;
+        primary = role;
         next++;
     }
-    if (next == EA_SLOTS) return false;
-    uint32_t boot = (n->revision << 12) | ((n->position - 1u) << 11) | next;
-    uint64_t word = ((uint64_t)~boot << 32) | boot;
-    if (!append(next, word) || journal[next] != word) return false;
-    n->boot = boot;
+    if ((!empty && !next) || (previous == n->revision && primary != n->primary) ||
+        EA_HEADER_WORDS + next >= EA_SLOTS) return false;
+    if (empty) {
+        for (unsigned i = 0; i < EA_HEADER_WORDS; i++) {
+            uint64_t word;
+            memcpy(&word, record + i * 8, 8);
+            if (word != UINT64_MAX && (!append(i, word) || journal[i] != word)) return false;
+        }
+    }
+    uint32_t entry = (n->revision << 12) | ((n->primary - 1u) << 11) | next;
+    uint64_t word = ((uint64_t)~entry << 32) | entry;
+    unsigned slot = EA_HEADER_WORDS + next;
+    if (!append(slot, word) || journal[slot] != word) return false;
+    n->boot = (n->revision << 12) | ((n->position - 1u) << 11) | next;
     return true;
 }
 
@@ -43,7 +73,7 @@ void ea_start(ea_node *n, const uint8_t r[EA_RECORD_BYTES], const uint32_t uid[3
               const volatile uint64_t journal[EA_SLOTS], ea_append append)
 {
     *n = (ea_node){.state = EA_SILENT, .fault = EA_RECORD};
-    if (memcmp(r, "EIH1", 4) || ul_crc(r, 38) != ul_u16(r + 38) ||
+    if (memcmp(r, "EIH2", 4) || ul_crc(r, 38) != ul_u16(r + 38) ||
         (r[4] != 1 && r[4] != 2) || (r[5] != 1 && r[5] != 2) ||
         !ul_u32(r + 6) || ul_u32(r + 6) > EA_REV_MAX || !ul_u32(r + 10) ||
         !valid_uid(r + 14) || !valid_uid(r + 26) || !memcmp(r + 14, r + 26, 12)) return;
@@ -56,7 +86,7 @@ void ea_start(ea_node *n, const uint8_t r[EA_RECORD_BYTES], const uint32_t uid[3
     for (unsigned i = 0; i < 3; ++i)
         if (uid[i] != ul_u32(expected + i * 4)) return;
     n->fault = EA_JOURNAL;
-    if (!reserve_boot(n, journal, append)) return;
+    if (!reserve_boot(n, r, journal, append)) return;
     n->fault = EA_OK;
     n->state = n->position == n->primary ? EA_SAFE : EA_MONITOR;
 }
@@ -111,7 +141,12 @@ void ea_observe(ea_node *n, const cf_frame *frame, uint32_t now)
         /* Unrelated bus traffic cannot refresh the last primary-like probe.
          * A matching boot prefix is not proof of the sender's identity. */
         uint32_t boot = ul_u32(frame->data + 4);
-        if ((boot >> 12) == n->revision && ((boot >> 11) & 1u) == n->primary - 1u)
-            dr_seen(&n->observation, now, boot);
+        uint16_t nonce = ul_u16(frame->data + 2);
+        if ((boot >> 12) != n->revision || ((boot >> 11) & 1u) != n->primary - 1u ||
+            (boot & 0x7ffu) >= EA_SLOTS - EA_HEADER_WORDS) return;
+        if (n->observation.seen && (boot < n->observation.boot ||
+            (boot == n->observation.boot && nonce <= n->observed_nonce))) return;
+        n->observed_nonce = nonce;
+        dr_seen(&n->observation, now, boot);
     }
 }

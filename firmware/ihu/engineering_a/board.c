@@ -24,14 +24,33 @@ static void silence(ea_node *n, ea_fault fault)
     ea_inhibit(n, fault);
 }
 
+static bool flash_fault(void)
+{
+    return (FLASH->ECCR & (FLASH_ECCR_ECCC | FLASH_ECCR_ECCD)) ||
+           (FLASH->ECC2R & (FLASH_ECC2R_ECCC | FLASH_ECC2R_ECCD));
+}
+
+/* Never return to a failed flash read. Retain the lockout across warm
+ * resets without programming flash or invoking the scheduler in NMI. */
+#define EA_NMI_MAGIC 0x45414e40u
+static volatile uint32_t ea_nmi_latch __attribute__((section(".noinit")));
+
+void NMI_Handler(void)
+{
+    ea_hold_tx();
+    RCC->APBRSTR1 |= RCC_APBRSTR1_FDCANRST;
+    ea_nmi_latch = EA_NMI_MAGIC | ((FLASH->ECCR & FLASH_ECCR_ECCD) ? 1u : 0u) |
+                   ((FLASH->ECC2R & FLASH_ECC2R_ECCD) ? 2u : 0u);
+    ihu_board_reset(ea_nmi_latch);
+}
+
 static bool append(unsigned slot, uint64_t value)
 {
-    if (slot >= EA_SLOTS || _journal[slot] != UINT64_MAX ||
-        (FLASH->ECCR & (FLASH_ECCR_ECCC | FLASH_ECCR_ECCD))) return false;
+    if (slot >= EA_SLOTS || _journal[slot] != UINT64_MAX || flash_fault()) return false;
     if (HAL_FLASH_Unlock() != HAL_OK) return false;
     HAL_StatusTypeDef result = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD,
                                                  (uint32_t)&_journal[slot], value);
-    return HAL_FLASH_Lock() == HAL_OK && result == HAL_OK;
+    return HAL_FLASH_Lock() == HAL_OK && result == HAL_OK && !flash_fault();
 }
 
 static bool clock_ok(void)
@@ -60,6 +79,14 @@ void ea_board_start(ea_node *n)
 {
     ea_hold_tx();
     *n = (ea_node){0};
+    if ((ea_nmi_latch & ~3u) == EA_NMI_MAGIC) {
+        silence(n, EA_NMI);
+        return;
+    }
+    if (flash_fault()) {
+        silence(n, EA_ECC);
+        return;
+    }
     if (FLASH_SIZE != 512u * 1024u || !(FLASH->OPTR & FLASH_OPTR_nSWAP_BANK) ||
         (uintptr_t)_assignment != 0x0807b000u || (uintptr_t)_journal != 0x0807c000u) {
         silence(n, EA_JOURNAL);
@@ -71,11 +98,11 @@ void ea_board_start(ea_node *n)
         return;
     }
     ea_start(n, _assignment, (const uint32_t *)UID_BASE, _journal, append);
-    if (n->state == EA_SILENT) return;
-    if (FLASH->ECCR & (FLASH_ECCR_ECCC | FLASH_ECCR_ECCD)) {
-        silence(n, EA_JOURNAL);
+    if (flash_fault()) {
+        silence(n, EA_ECC);
         return;
     }
+    if (n->state == EA_SILENT) return;
 
     RCC->APBENR2 |= RCC_APBENR2_SYSCFGEN;
     (void)RCC->APBENR2;
@@ -116,6 +143,10 @@ void ea_board_start(ea_node *n)
 static bool healthy(ea_node *n)
 {
     if (n->state == EA_SILENT) return false;
+    if (flash_fault()) {
+        silence(n, EA_ECC);
+        return false;
+    }
     if (!mode_ok(n) || (FDCAN1->CCCR & FDCAN_CCCR_INIT) ||
         (FDCAN1->PSR & FDCAN_PSR_BO) || (FDCAN1->IR & FDCAN_IR_RF0L)) {
         silence(n, EA_BUS);

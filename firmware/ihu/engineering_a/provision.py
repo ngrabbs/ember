@@ -34,7 +34,7 @@ class Assignment:
         uid(self.b.hex())
 
     def record(self, node):
-        body = FIELDS.pack(b'EIH1', {'A': 1, 'B': 2}[node], 1 if self.primary == 'A' else 2,
+        body = FIELDS.pack(b'EIH2', {'A': 1, 'B': 2}[node], 1 if self.primary == 'A' else 2,
                            self.revision, self.assembly, self.a, self.b)
         return body + struct.pack('>H', crc_hqx(body, 0xffff))
 
@@ -46,10 +46,23 @@ class Assignment:
             raise ValueError('Isolate and retire the current primary before transferring authority')
         return replace(self.renew(), primary='B' if isolated == 'A' else 'A')
 
-    def write(self, directory):
+    def issue(self, register):
+        # A single exclusive reservation per assembly and revision, even if
+        # two operators race. An interrupted write blocks further issuance.
+        root = register / str(self.assembly)
+        if self.revision == 1:
+            root.mkdir(mode=0o700, parents=True, exist_ok=False)
+        else:
+            previous = current(register, self.assembly, self.revision - 1)
+            if self.a != previous.a or self.b != previous.b:
+                raise ValueError('Cannot change the UID pair')
+        directory = root / str(self.revision)
         directory.mkdir(mode=0o700, exist_ok=False)
         for node in ('A', 'B'):
             (directory / f'{node}.bin').write_bytes(self.record(node))
+        if Assignment.load(directory) != self:
+            raise ValueError('Incomplete assignment')
+        return directory
 
     @classmethod
     def load(cls, directory):
@@ -64,46 +77,70 @@ class Assignment:
         return pair
 
 
+def current(register, assembly, revision):
+    root = register / str(assembly)
+    revisions = sorted(int(p.name) for p in root.iterdir() if p.name.isdecimal())
+    if not revisions or revisions[-1] != revision:
+        raise ValueError('Expected the latest revision of the assembly')
+    original = None
+    for index, number in enumerate(revisions, 1):
+        if number != index:
+            raise ValueError('Gap in assembly history')
+        pair = Assignment.load(root / str(number))
+        if original is None:
+            if pair.primary != 'A':
+                raise ValueError('First commissioning requires A primary')
+            original = pair
+        if (pair.assembly != assembly or pair.revision != number or
+                (pair.a, pair.b) != (original.a, original.b)):
+            raise ValueError('Inconsistent assembly history')
+    return pair
+
+
+def verify_pair(args, pair):
+    if (uid(args.uid_a), uid(args.uid_b)) != (pair.a, pair.b):
+        raise ValueError('Observed UIDs do not match the two physical nodes')
+    directory = args.register / str(pair.assembly) / str(pair.revision)
+    for node, dump in [('A', args.readback_a), ('B', args.readback_b)]:
+        if dump.samefile(directory / f'{node}.bin') or dump.read_bytes() != pair.record(node):
+            raise ValueError(f'Supply a matching independent readback for node {node}')
+    if current(args.register, pair.assembly, pair.revision) != pair:
+        raise ValueError('Assignment changed during verification')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     new = commands.add_parser('new', help='First commissioning only, A primary')
-    new.add_argument('--assembly', type=int, required=True)
-    new.add_argument('--uid-a', required=True)
-    new.add_argument('--uid-b', required=True)
-    new.add_argument('--out', type=Path, required=True)
     swap = commands.add_parser('transfer', help='Offline reassignment after isolation')
-    swap.add_argument('--previous', type=Path, required=True)
     swap.add_argument('--isolated', required=True, choices=['A', 'B'])
-    swap.add_argument('--out', type=Path, required=True)
     renew = commands.add_parser('renew', help='Advance revision for journal service, preserving roles')
-    renew.add_argument('--previous', type=Path, required=True)
-    renew.add_argument('--out', type=Path, required=True)
-    verify = commands.add_parser('verify', help='Compare one SWD readback to the paired records')
-    verify.add_argument('--pair', type=Path, required=True)
-    verify.add_argument('--node', required=True, choices=['A', 'B'])
-    verify.add_argument('--uid', required=True, help='Independently observed UID in UART order')
-    verify.add_argument('--readback', required=True, type=Path)
+    verify = commands.add_parser('verify', help='Check both independent SWD readbacks together')
+    for cmd in (new, swap, renew, verify):
+        cmd.add_argument('--register', type=Path, required=True, help='Controlled assembly register')
+        cmd.add_argument('--assembly', type=int, required=True)
+        if cmd != new:
+            cmd.add_argument('--revision', type=int, required=True, help='Expected current revision')
+    for cmd in (new, verify):
+        cmd.add_argument('--uid-a', required=True)
+        cmd.add_argument('--uid-b', required=True)
+    verify.add_argument('--readback-a', required=True, type=Path)
+    verify.add_argument('--readback-b', required=True, type=Path)
     args = parser.parse_args()
     try:
         if args.action == 'new':
             pair = Assignment(args.assembly, 1, uid(args.uid_a), uid(args.uid_b), 'A')
-            pair.write(args.out)
-        elif args.action == 'transfer':
-            pair = Assignment.load(args.previous).transfer(args.isolated)
-            pair.write(args.out)
-        elif args.action == 'renew':
-            pair = Assignment.load(args.previous).renew()
-            pair.write(args.out)
         else:
-            pair = Assignment.load(args.pair)
-            if uid(args.uid) != (pair.a if args.node == 'A' else pair.b):
-                raise ValueError('Observed UID does not match physical node')
-            if args.readback.samefile(args.pair / f'{args.node}.bin'):
-                raise ValueError('Supply a separate SWD readback file')
-            if args.readback.read_bytes() != pair.record(args.node):
-                raise ValueError('Readback does not match assignment')
-            print(f'Node {args.node} UID and record match')
+            pair = current(args.register, args.assembly, args.revision)
+            if args.action == 'transfer':
+                pair = pair.transfer(args.isolated)
+            elif args.action == 'renew':
+                pair = pair.renew()
+        if args.action == 'verify':
+            verify_pair(args, pair)
+            print('Both UIDs and readbacks match')
+        else:
+            print(f'Issued records in {pair.issue(args.register)}')
         print(f'Assembly {pair.assembly} revision {pair.revision} primary {pair.primary}')
     except (ValueError, OSError) as error:
         parser.error(str(error))

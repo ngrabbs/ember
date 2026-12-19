@@ -67,7 +67,7 @@ static void invalid_assignments(void)
         denied(r, uid_a, EA_RECORD);
     }
     /* Invalid semantics even with a recomputed CRC. */
-    for (unsigned i = 0; i < 8; ++i) {
+    for (unsigned i = 0; i < 9; ++i) {
         memcpy(r, a, sizeof(r));
         switch (i) {
         case 0: r[4] = 0; break;
@@ -78,6 +78,7 @@ static void invalid_assignments(void)
         case 5: memcpy(r + 26, r + 14, 12); break;
         case 6: memset(r + 26, 0, 12); break;
         case 7: memset(r + 26, 0xff, 12); break;
+        case 8: r[3] = '1'; break; /* legacy format with a valid CRC */
         }
         ul_p16(r + 38, ul_crc(r, 38));
         denied(r, uid_a, EA_RECORD);
@@ -97,14 +98,59 @@ static void boots(void)
     ea_start(&n, a, uid_a, journal, append);
     assert(ea_primary(&n) && n.boot == 0x1000 && n.assembly == 42);
     denied(b, uid_b, EA_JOURNAL);
-    journal[1] = journal[0];
-    journal[0] = UINT64_MAX;
+    unsigned start = EA_HEADER_WORDS;
+    journal[start + 1] = journal[start];
+    journal[start] = UINT64_MAX;
     denied(a, uid_a, EA_JOURNAL);
-    for (unsigned i = 0; i < EA_SLOTS; i++) {
-        uint32_t id = 0x1000 + i;
+    journal[start + 1] = UINT64_MAX;
+    denied(a, uid_a, EA_JOURNAL); /* header only */
+    for (unsigned i = start; i < EA_SLOTS; i++) {
+        uint32_t id = 0x1000 + i - start;
         journal[i] = ((uint64_t)~id << 32) | id;
     }
     denied(a, uid_a, EA_JOURNAL);
+    journal[EA_SLOTS - 1] = UINT64_MAX;
+    ea_start(&n, a, uid_a, journal, append);
+    assert(ea_primary(&n) && n.boot == 0x1000 + EA_SLOTS - start - 1);
+    denied(a, uid_a, EA_JOURNAL);
+    memset(journal, 0xff, sizeof(journal));
+    journal[0] = UINT64_C(0xffffefff00001000); /* old unbound journal */
+    denied(a, uid_a, EA_JOURNAL);
+    for (unsigned i = 1; i <= EA_HEADER_WORDS; i++) {
+        memset(journal, 0xff, sizeof(journal));
+        memcpy(journal, a, 8 * i);
+        denied(a, uid_a, EA_JOURNAL);
+    }
+}
+
+static void role_history(void)
+{
+    ea_node n;
+    uint8_t alternate[40];
+    memset(journal, 0xff, sizeof(journal));
+    ea_start(&n, a, uid_a, journal, append);
+    ea_start(&n, retired, uid_a, journal, append);
+    assert(n.state == EA_MONITOR && n.boot == 0x2001);
+    memcpy(alternate, a, sizeof(alternate));
+    ul_p32(alternate + 6, 2);
+    ul_p16(alternate + 38, ul_crc(alternate, 38));
+    denied(alternate, uid_a, EA_JOURNAL); /* same revision, different primary */
+    for (unsigned i = 10; i <= 26; i += 16) {
+        memcpy(alternate, retired, sizeof(alternate));
+        alternate[i] ^= 1; /* different assembly or peer */
+        ul_p16(alternate + 38, ul_crc(alternate, 38));
+        denied(alternate, uid_a, EA_JOURNAL);
+    }
+    ea_start(&n, retired, uid_a, journal, append);
+    assert(n.state == EA_MONITOR && n.boot == 0x2002);
+    memcpy(alternate, a, sizeof(alternate));
+    ul_p32(alternate + 6, 3);
+    ul_p16(alternate + 38, ul_crc(alternate, 38));
+    ea_start(&n, alternate, uid_a, journal, append);
+    assert(ea_primary(&n) && n.boot == 0x3003);
+    denied(retired, uid_a, EA_JOURNAL);
+    journal[EA_HEADER_WORDS + 1] ^= UINT64_C(0x0000080000000800);
+    denied(alternate, uid_a, EA_JOURNAL); /* inconsistent history, complement intact */
 }
 
 static void probes(void)
@@ -175,7 +221,26 @@ static void monitor_and_transfer(void)
     f.id = 0x711;
     ea_observe(&n, &f, DR_STALE_MS + 1);
     assert(n.observation.state == DR_STALE && n.observation.last_seen == 1 && n.last_id == 0x711);
+    assert(dr_request(1, 4, 0x1005, &f));
+    ea_observe(&n, &f, 40000);
+    ea_expire(&n, 70000);
+    for (unsigned i = 0; i < 3; ++i) {
+        assert(dr_request(1, i == 0 ? 5 : i + 2, i == 0 ? 0x1004 : 0x1005, &f));
+        ea_observe(&n, &f, 70001 + i);
+        assert(n.observation.state == DR_STALE && n.observation.boot == 0x1005);
+        assert(n.observation.last_seen == 40000 && n.observed_nonce == 4);
+    }
+    assert(dr_request(2, 5, 0x1005, &f));
+    ea_observe(&n, &f, 70100);
+    assert(n.observation.state == DR_ONLINE && n.observed_nonce == 5);
+    assert(dr_request(1, 1, 0x1006, &f));
+    ea_observe(&n, &f, 70200);
+    assert(n.observation.boot == 0x1006 && n.observed_nonce == 1);
     assert(!ea_probe(&n, 2, UINT32_MAX, &f) && n.state == EA_MONITOR);
+    ea_inhibit(&n, EA_BUS);
+    ea_observe(&n, &f, 70300);
+    assert(n.state == EA_SILENT && !ea_primary(&n) && n.observation.state == DR_STALE);
+    assert(n.observation.last_seen == 70200 && n.observation.boot == 0x1006 && n.observed_nonce == 1);
     ea_start(&n, b, uid_b, journal, append);
     assert(n.state == EA_MONITOR && !n.observation.seen);
     ea_start(&n, replacement, uid_b, journal, append);
@@ -192,6 +257,7 @@ int main(int argc, char **argv)
     read_record(argv[4], replacement);
     invalid_assignments();
     boots();
+    role_history();
     probes();
     monitor_and_transfer();
     return 0;

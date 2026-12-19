@@ -23,8 +23,10 @@ class EngineeringATests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name)
         self.pair = provision.Assignment(42, 1, provision.uid(A), provision.uid(B), 'A')
-        self.original = self.path / 'original'
-        self.next = self.path / 'next'
+        self.register = self.path / 'register'
+        self.original = self.register / '42/1'
+        self.next = self.register / '42/2'
+        self.common = ('--register', self.register, '--assembly', '42')
         self.cc = ['cc', '-std=c11', '-Wall', '-Wextra', '-I' + str(EA),
                    '-I' + str(IHU.parent / 'comms_transport'), str(EA / 'authority.c')]
 
@@ -35,25 +37,68 @@ class EngineeringATests(unittest.TestCase):
         return result.stdout
 
     def test_pair_cli(self):
-        new = ('new', '--assembly', '42', '--uid-a', A, '--uid-b', B, '--out', self.original)
+        new = ('new', *self.common, '--uid-a', A, '--uid-b', B)
         self.assertIn('revision 1 primary A', self.cli(*new))
         self.cli(*new, ok=False)
         self.assertEqual(provision.Assignment.load(self.original), self.pair)
-        dump = self.path / 'readback'
-        verify = ('verify', '--pair', self.original, '--node', 'A', '--readback', dump, '--uid')
-        dump.write_bytes(self.pair.record('A'))
-        self.cli(*verify, A)
-        self.cli('verify', '--pair', self.original, '--node', 'A', '--readback',
-                 self.original / 'A.bin', '--uid', A, ok=False)
-        self.cli(*verify, B, ok=False)
-        dump.write_bytes(self.pair.record('B'))
-        self.cli(*verify, A, ok=False)
-        transfer = ('transfer', '--previous', self.original, '--out', self.next, '--isolated')
+        read_a, read_b = self.path / 'dump-a', self.path / 'dump-b'
+        read_a.write_bytes(self.pair.record('A'))
+        read_b.write_bytes(self.pair.record('B'))
+
+        def verify(revision, a=A, b=B, dump_b=read_b, ok=True):
+            return self.cli('verify', *self.common, '--revision', str(revision),
+                            '--uid-a', a, '--uid-b', b, '--readback-a', read_a,
+                            '--readback-b', dump_b, ok=ok)
+
+        self.assertIn('Both UIDs and readbacks match', verify(1))
+        verify(1, dump_b=self.original / 'B.bin', ok=False)
+        verify(1, dump_b=read_a, ok=False)
+        verify(1, a=B, ok=False)
+        verify(1, b=A, ok=False)
+        self.cli('verify', *self.common, '--revision', '1', '--uid-a', A, '--uid-b', B,
+                 '--readback-a', read_a, ok=False)
+        transfer = ('transfer', *self.common, '--revision', '1', '--isolated')
         self.cli(*transfer, 'B', ok=False)
         self.assertIn('revision 2 primary B', self.cli(*transfer, 'A'))
-        self.assertIn('revision 3 primary B', self.cli('renew', '--previous', self.next,
-                                                      '--out', self.path / 'renewed'))
-        self.assertEqual(provision.Assignment.load(self.next).transfer('B').primary, 'A')
+        verify(1, ok=False)  # stale, even with matching old dumps
+        self.cli('renew', *self.common, '--revision', '1', ok=False)
+        self.cli(*transfer, 'A', ok=False)
+        next_pair = self.pair.transfer('A')
+        read_b.write_bytes(next_pair.record('B'))
+        verify(2, ok=False)
+        read_a.write_bytes(self.pair.renew().record('A'))  # divergent rev 2, two primaries
+        verify(2, ok=False)
+        read_a.write_bytes(next_pair.record('A'))
+        verify(2)
+        self.assertIn('revision 3 primary B', self.cli('renew', *self.common, '--revision', '2'))
+        self.assertIn('revision 4 primary A', self.cli('transfer', *self.common, '--revision', '3',
+                                                      '--isolated', 'B'))
+
+    def test_exclusive_successor_and_interrupted_issuance(self):
+        self.pair.issue(self.register)
+        self.pair.renew().issue(self.register)
+        with self.assertRaises((OSError, ValueError)):
+            self.pair.transfer('A').issue(self.register)
+        self.cli('transfer', *self.common, '--revision', '1', '--isolated', 'A', ok=False)
+        self.assertEqual(provision.Assignment.load(self.next), self.pair.renew())
+        (self.register / '42/3').mkdir()
+        self.cli('renew', *self.common, '--revision', '2', ok=False)
+        self.cli('renew', *self.common, '--revision', '3', ok=False)
+        self.assertFalse((self.register / '42/4').exists())
+
+    def test_concurrent_renew_and_transfer(self):
+        self.pair.issue(self.register)
+
+        def run(*action):
+            return subprocess.Popen([sys.executable, EA / 'provision.py', *action,
+                                     *self.common, '--revision', '1'],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        with run('renew') as renew, run('transfer', '--isolated', 'A') as transfer:
+            outputs = [p.communicate(timeout=5) for p in (renew, transfer)]
+            self.assertEqual(sorted([renew.returncode, transfer.returncode]), [0, 2], outputs)
+            expected = self.pair.renew() if renew.returncode == 0 else self.pair.transfer('A')
+            self.assertEqual(provision.current(self.register, 42, 2), expected)
 
     def test_invalid_assignments(self):
         for value in ('0' * 24, 'F' * 24, 'xyz', A[1:], A + '0'):
@@ -65,7 +110,7 @@ class EngineeringATests(unittest.TestCase):
                 provision.Assignment(assembly, revision, self.pair.a, provision.uid(uid_b), primary)
         with self.assertRaises(ValueError):
             provision.Assignment(42, provision.MAX_REVISION, self.pair.a, self.pair.b, 'A').renew()
-        self.pair.write(self.original)
+        self.pair.issue(self.register)
         second_primary = provision.Assignment(42, 1, self.pair.a, self.pair.b, 'B')
         for bad in (self.pair.record('A'), second_primary.record('B'), self.pair.transfer('A').record('B'),
                     self.pair.record('B')[:-1], bytes(40)):
@@ -74,8 +119,8 @@ class EngineeringATests(unittest.TestCase):
                 provision.Assignment.load(self.original)
 
     def test_firmware_authority_and_flash(self):
-        self.pair.write(self.original)
-        self.pair.transfer('A').write(self.next)
+        self.pair.issue(self.register)
+        self.pair.transfer('A').issue(self.register)
         binary = self.path / 'authority'
         subprocess.run([*self.cc, '-Werror', TESTS / 'engineering_a_harness.c', '-o', binary], check=True)
         records = [p / node for p in (self.original, self.next) for node in ('A.bin', 'B.bin')]

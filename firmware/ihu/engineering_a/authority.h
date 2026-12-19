@@ -1,9 +1,12 @@
 #pragma once
 #include "device_registry.h"
 
-enum { EA_RECORD_BYTES = 40, EA_SLOTS = 2048, EA_REV_MAX = 0xffffe };
+enum {
+    EA_RECORD_BYTES = 40, EA_HEADER_WORDS = EA_RECORD_BYTES / 8,
+    EA_SLOTS = 2048, EA_REV_MAX = 0xffffe
+};
 typedef enum { EA_SILENT, EA_MONITOR, EA_SAFE } ea_state;
-typedef enum { EA_OK, EA_RECORD, EA_UID, EA_JOURNAL, EA_CLOCK, EA_CAN, EA_BUS } ea_fault;
+typedef enum { EA_OK, EA_RECORD, EA_UID, EA_JOURNAL, EA_CLOCK, EA_CAN, EA_BUS, EA_ECC, EA_NMI } ea_fault;
 
 typedef struct {
     ea_state state;
@@ -12,7 +15,7 @@ typedef struct {
     uint32_t assembly, revision, boot;
     uint32_t last_probe, last_rx, received;
     dr_status observation;
-    uint16_t nonce, last_id;
+    uint16_t nonce, last_id, observed_nonce;
     uint8_t pending;
 } ea_node;
 
