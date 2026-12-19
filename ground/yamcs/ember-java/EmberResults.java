@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 import org.yamcs.cmdhistory.CommandHistoryPublisher;
 import org.yamcs.cmdhistory.CommandHistoryPublisher.AckStatus;
 import org.yamcs.protobuf.Commanding.CommandId;
@@ -25,9 +26,16 @@ public final class EmberResults {
         boolean accepted;
     }
     private final Map<String, Pending> pending = new HashMap<>();
+    private final LongSupplier nanoTime;
     private long boot;
 
+    // A caller with a manual clock drives expiry explicitly.
+    EmberResults(LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
+    }
+
     private EmberResults() {
+        this(System::nanoTime);
         var timer = Executors.newSingleThreadScheduledExecutor(task -> {
             var thread = new Thread(task, "ember-result-timeouts");
             thread.setDaemon(true);
@@ -54,8 +62,13 @@ public final class EmberResults {
             command.parameter = Short.toUnsignedInt(b.getShort(WireProfile.PAYLOAD_PING_BYTES));
         }
         boolean payloadCommand = command.command >= 1024 && command.command <= 1028;
-        command.deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(
-            payloadCommand || (command.command >= 11 && command.command <= 14) ? 40 : 5);
+        int resultTimeoutSeconds = 5;
+        if (command.command == 1) {
+            resultTimeoutSeconds = 10;
+        } else if (payloadCommand || (command.command >= 11 && command.command <= 14)) {
+            resultTimeoutSeconds = 40;
+        }
+        command.deadline = nanoTime.getAsLong() + TimeUnit.SECONDS.toNanos(resultTimeoutSeconds);
         pending.put(key(b), command);
         history.publishAck(id, "Acknowledge_EMBER_Acceptance", TimeEncoding.getWallclockTime(), AckStatus.PENDING);
         history.publishAck(id, CommandHistoryPublisher.CommandComplete_KEY, TimeEncoding.getWallclockTime(), AckStatus.PENDING);
@@ -66,8 +79,8 @@ public final class EmberResults {
         command.history.publish(command.id, "ember-outcome", "UNKNOWN");
         command.history.publishAck(command.id, CommandHistoryPublisher.CommandComplete_KEY, now, AckStatus.TIMEOUT, reason);
     }
-    private synchronized void expire() {
-        long now = System.nanoTime();
+    synchronized void expire() {
+        long now = nanoTime.getAsLong();
         pending.values().removeIf(command -> {
             if (now < command.deadline) return false;
             unknown(command, "Unknown outcome: EMBER result deadline expired; no automatic retry");
@@ -211,7 +224,7 @@ public final class EmberResults {
         if (stage == 0) {
             if (!command.accepted) {
                 command.accepted = true;
-                command.deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                command.deadline = nanoTime.getAsLong() + TimeUnit.SECONDS.toNanos(10);
                 command.history.publishAck(command.id, "Acknowledge_EMBER_Acceptance", now, AckStatus.OK);
             }
             return;

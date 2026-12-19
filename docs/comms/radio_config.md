@@ -1,5 +1,11 @@
 # UHF radio configuration
 
+> **Legacy bench procedure.** These UHF commands and RF checks require
+> separate transmit authorization. On the Engineering A stack,
+> [electrical ICD D09](../interfaces/electrical.md#d09-radio-implementation-and-rf-startup)
+> keeps TX inhibited. Leave RF muted through startup and use receive-only
+> operation after the required checks. Do not send test PINGs over RF.
+
 Use `radio config` on the IHU USB console, or send `REQUEST_RADIO_CONFIG`
 from Yamcs and open **Devices & firmware → Radio configuration**. Both
 request a fresh CAN readback. The CLI works in RX_ONLY and LINK_ACTIVE.
@@ -46,3 +52,25 @@ The `RADIO_CONFIG` reply is a 40-byte big-endian payload, telemetry ID 65.
 The IHU validates the CAN reply against both boot IDs and the outstanding
 request. Yamcs correlates each command with its response. The schedule
 continues with the selected profile and keeps its configured durations.
+
+## Bench troubleshooting for intermittent uplink
+
+For the historical 1500-baud downlink tests, the team compared the nearby
+tinySA trace with the transceiver's receive diagnostics. The tinySA measures
+RF on its own antenna. A strong burst there can coexist with a weak signal
+at the transceiver's decoder.
+
+On the 0.41.0 bench, moving the transceiver's MMCX connection changed the
+result from four no-sync timeouts to three valid replies at 1500 baud with
+the same firmware and radio settings. During earlier failures the tinySA
+saw uplink bursts around −50 dBm, while raw `RX_BASEBAND` replay measured
+0.34–0.82 ADC counts of coherent burst amplitude versus 1.30 counts on an
+earlier passing capture. Those ADC amplitudes are relative measurements at
+the decoder input. The working position after the move was verified by
+PING and CRC, with no raw ADC capture for that position.
+
+When reviewing a failed PING, first check for an
+[IHU boot change](../architecture/operations/yamcs-commands.md#ping-timing-and-boot-changes).
+Compare the transceiver log for sync, valid CRC and CAN forwarding with the
+recorded bursts. If reception depends on MMCX position, inspect the connector,
+pigtail and strain relief before tuning the decoder or changing the profile.

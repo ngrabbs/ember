@@ -14,7 +14,7 @@ and any listed telemetry. A timeout leaves the outcome unknown.
 
 | Instance | Wire ID | Command | Arguments | Expected result |
 |---|---|---|---|---|
-| `ember` | `0x0001` | `PING` | None | Correlated `COMMAND_RESPONSE` confirms the command path. |
+| `ember` | `0x0001` | `PING` | None | A correlated completion confirms the command path. The [initial PING timeout](#ping-timing-and-boot-changes) is 10 s. |
 | `ember` | `0x0002` | `REQUEST_STATUS` | None | `SYSTEM_STATUS`; the IHU also queues `UHF_SCHEDULE_STATUS`. |
 | `ember` | `0x0003` | `REQUEST_TELEMETRY` | `data_group`: `1` (SYSTEM, default) or `48` (COMMS) | Requested `SYSTEM_STATUS` or `COMM_STATUS`. |
 | `ember` | `0x0004` | `STATUS_CAPTURE` | None | Freezes five 1 Hz status records in RAM and returns a capture ID. |
@@ -35,3 +35,16 @@ and any listed telemetry. A timeout leaves the outcome unknown.
 | `ember`, `ember-bench` | `0x0404` | `PAYLOAD_FIRE_CHECK` | None | `PAYLOAD_FIRE_RESULT` with result, execution mode, and check ID. Use the check ID to correlate capture GPS if it arrives. |
 
 Argument defaults above are the values shown in the Yamcs command editor.
+
+## PING timing and boot changes
+
+Yamcs starts a 10 s timer when it registers `PING`. A matching completion
+can arrive without a separate acceptance. If a matching acceptance arrives
+first, Yamcs starts a fresh 10 s wait for completion. Duplicate acceptances
+never extend that deadline. `PAYLOAD_PING` has its own 40 s initial timeout.
+
+If the deadline expires or Yamcs observes a change in the tracked IHU boot
+ID while `PING` is pending, the outcome is `UNKNOWN`. Even a reply with the
+right transaction ID can be the first packet from a new boot. Check the
+completion message in **Command History** and compare IHU boot IDs before
+diagnosing a lost link. Yamcs does not retry automatically.
