@@ -16,10 +16,11 @@ here. Preserve the original manifest when changing any configuration.
 | Endpoint | Required configuration to identify | As run, hash and evidence link |
 |---|---|---|
 | IHU A and B | Engineering A board revision and serials, shared application SHA-256, option flags, distinct assignment readbacks, boot IDs, reset causes, JP1–JP4 | |
-| EPS | Model or approved native read-only build, SHA-256, Rev B assembly, R13, branch enable, sensor calibration, source mode, limits and RBF state | |
+| EPS | Model or approved native read-only build, SHA-256, Rev B assembly, R13, PB9, TP9, PB15, TP11, sensor calibration, R44 return diagram, source mode, limits and RBF state | |
 | Radio | Y24 as fitted, Pico, receive-only UF2 hash, D04 primary/revision, CNF bytes, R5/JP1, JP2, J9 termination and measurement floor | |
-| Payload | Model or Fit 6 serial, export hash, kernel, native CAN and echo settings, R53, module ID, verified power profile, cooling, storage, workload, D07 flags and timeout | |
+| Payload | Model or Fit 6 serial, release commit and PCB hash vs [D13](../electrical.md#configuration-and-holds-at-this-review), grounded mounts, J2, R40 and R53 fitment, export hash, kernel, native CAN and echo settings, module ID, verified power profile, cooling, storage, workload, D07 flags and timeout | |
 | Interconnect | Topology, measured end and total resistances, adapter continuity, cable/stub lengths, ground references, analyzer ACK and termination settings | |
+| BQ-06 isolation | Separate fixture drawing and approval, H2.45 and H2.46 breaks, H2.29–32 results per leg, return paths, TP11 backfeed trace | |
 | Instrumentation | Timebase, trigger, offset and uncertainty, drift observations, bandwidth, capture filters, losses and sample rates | |
 | Power and environment | Fixture isolation, approved voltage and current limits, rails and returns, temperatures, duration and duty cycle | |
 

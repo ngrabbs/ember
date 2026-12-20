@@ -12,6 +12,8 @@ from firmware.ihu.tests.qualification.bus import Bus, build, PAIR, EPS, RADIO, P
 from firmware.ihu.tests.qualification.soak import endurance
 from firmware.ihu.tests.test_eps_power import ACCEPTED, REPORTED, UNKNOWN, WHY
 from firmware.payload import engineering_a as d07, jetson
+from firmware.payload.protocol import Packet, fragments
+from firmware.ihu.tests.qualification.trace import analyze
 
 
 class Integration(unittest.TestCase):
@@ -129,6 +131,20 @@ class Integration(unittest.TestCase):
                 release.set()
                 work.close()
 
+    def test_int05_stop_interrupts_partial_status(self):
+        b = self.bus
+        b.start()
+        self.stop(8505)
+        b.work.drain.set_result(None)
+        b.until(8900)
+        report = analyze(b.trace, 4096)
+        self.assertFalse(report['findings'])
+        self.assertEqual(report['completed']['690'], 1)
+        self.assertEqual(len(report['interrupted_polls']), 1)
+        # Missing without STOP is still an error.
+        cut = [row for row in b.trace if row[0] < 8505000]
+        self.assertIn('incomplete_packet', analyze(cut, 4096)['findings'])
+
     def test_int06_loss_of_primary(self):
         b = self.bus
         b.start()
@@ -239,22 +255,73 @@ class Integration(unittest.TestCase):
         self.assertFalse(self.a.sim_fresh(PAYLOAD))
         self.assertFalse(self.a.sim_stop(b.now))
 
-    def test_int12_isolated_transfer(self):
+    def transfer(self):
         old = self.bus
         old.start()
         old.until(8120)
         old.offline = True
         # Replace the assignment and peer configuration with A retired.
-        b = Bus(self.b, pair=PAIR.transfer('A'), journals=old.journals)
-        retired = struct.pack('>BBHI', 1, 1, 77, old.stats()['boot'])
-        self.assertFalse(b.eps.feed(0x700, retired, 0))
+        # Boot the retired record in isolation to update A's journal.
+        b = Bus(self.b, pair=PAIR.transfer('A'), journals=old.journals, monitor_connected=False)
         b.start()
         self.assertEqual(b.stats()['boot'], 0x2801)
-        self.assertEqual(self.b.monitor_boot_seen(), 0x2801)
+        self.assertEqual(self.b.monitor_boot_seen(), 0)
         self.assertFalse(self.b.monitor_probe(b.now))
         self.assertTrue(all(self.b.sim_fresh(r) for r in (EPS, RADIO, PAYLOAD)))
-        self.assertFalse(b.eps.feed(0x700, retired, b.now))
+        return b
+
+    def test_int12_isolated_transfer(self):
+        b = self.transfer()
+        b.until(12000)
+        self.assertFalse(b.payload_failures)
+        self.assertFalse(any(source == 'ihu_a' for *_, source in b.trace))
+        self.assertTrue(self.b.radio_live())
+        self.assertEqual(b.payload.origin, 0x2801)
         self.assertEqual(b.eps.origin, 0x2801)
+
+    def test_int12_retired_probe_and_recovery(self):
+        b = self.transfer()
+        retired = struct.pack('>BBHI', 1, 1, 77, self.bus.stats()['boot'])
+        b.inject.append((8200, 0x700, retired))
+        b.until(8203)
+        self.assertEqual(b.payload_failures, [(8201, 'conflicting D04 assignment')])
+        self.assertEqual(b.payload.stage, 'failed')
+        self.assertFalse(self.b.radio_live())
+        self.assertEqual(b.eps.origin, 0x2801)
+        self.assertFalse(any(us > 8200000 and route == 0x701 for us, route, *_ in b.trace))
+        b.until(12000)
+        for route in (RADIO, PAYLOAD):
+            self.assertFalse(self.b.sim_fresh(route))
+            self.assertEqual(b.stats(route)['timeout'], 3)
+        self.assertTrue(self.b.sim_fresh(EPS))
+        self.assertFalse(self.b.sim_stop(b.now))
+        self.assertFalse(any(us > 8200000 and r == 0x700 for us, r, *_ in b.trace))
+        self.b.sim_ready(0)
+        b.probe(2)
+        b.until(14760)
+        b.start_payload(45)
+        self.b.sim_ready(1)
+        b.probe(4)
+        b.until(18000)
+        self.assertTrue(self.b.radio_live() and b.payload.identified)
+        self.assertEqual(b.payload.origin, 0x2801)
+        self.assertTrue(all(self.b.sim_fresh(r) for r in (EPS, RADIO, PAYLOAD)))
+        self.assertEqual((b.eps.changes, b.eps.commanded), (0, 0))
+        self.assertFalse(any(r in (0x690, 0x691) for _, r, *_ in b.trace))
+
+    def test_int12_retired_service_requests(self):
+        b = self.transfer()
+        former = self.bus.stats()['boot']
+        for i, (route, kind, peer) in enumerate([(0x6a0, 0xa0, 42), (0x690, 0xa4, 44),
+                                                (0x710, 0xa8, 43)]):
+            p = Packet(kind, former, former, 100+i, struct.pack('>I', peer))
+            b.inject.extend((8120+i*30+j*3, route, data) for j, data in enumerate(fragments(p)))
+        b.until(8240)
+        self.assertEqual(b.payload.dropped, 1)
+        self.assertFalse(b.work.closed)
+        self.assertFalse(self.b.radio_live())
+        self.assertEqual((b.eps.origin, b.eps.changes), (0x2801, 0))
+        self.assertEqual({source for us, _, _, source in b.trace if us >= 8120000}, {'inject'})
 
     def test_int13_endurance(self):
         fast = endurance(self.a, 61)

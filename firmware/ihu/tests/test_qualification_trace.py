@@ -1,20 +1,46 @@
 """Trace checks against an actual integrated host run and damaged copies."""
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from firmware.ihu.tests.qualification.bus import build
+from firmware.eps.bench import health
+from firmware.ihu.tests.qualification.health import EPSReports
+from firmware.ihu.tests.qualification.bus import Bus, build, EPS, RADIO, PAYLOAD
 from firmware.ihu.tests.qualification.example import capture
-from firmware.ihu.tests.qualification.trace import analyze, read_csv, Window
+from firmware.ihu.tests.qualification.trace import analyze, read_csv, read_releases, Window
 from firmware.payload.protocol import Packet, fragments
 
 
 def frames(route, packet, start=9000000):
     return [(start + 2000*i, route, frame, '?') for i, frame in enumerate(fragments(packet))]
+
+
+def field(packet, offset, data):
+    body = packet.payload
+    return replace(packet, payload=body[:offset]+data+body[offset+len(data):])
+
+
+def rewrite(rows, transform):
+    """Change complete packets without disturbing interleaved fragments."""
+    result, packets = list(rows), {}
+    for index, (_, route, data, _) in enumerate(rows):
+        if 0x700 <= route <= 0x704:
+            continue
+        group = packets.setdefault(route, [])
+        group.append(index)
+        if data[0] & 2:
+            packet = Packet.decode(b''.join(rows[i][2][4:] for i in group))
+            for i, part in zip(group, fragments(transform(packet)), strict=True):
+                time, _, _, sender = rows[i]
+                result[i] = time, route, part, sender
+            group.clear()
+    return result
 
 
 class TraceTests(unittest.TestCase):
@@ -158,6 +184,145 @@ class TraceTests(unittest.TestCase):
             r = analyze(stream, 4096)
             self.assertEqual(r['findings']['bus_error'], count)
             self.assertEqual(bool(r['findings']['load_review']), review)
+
+    def test_live_mode_never_counts_as_simulated(self):
+        peer = 0x8000002c
+        boot = struct.pack('>I', peer)
+
+        def live(p):
+            if p.kind == 0xa4:
+                return replace(p, payload=boot)
+            if p.sender != 44:
+                return p
+            p = replace(p, sender=peer)
+            if p.kind == 0x19:
+                return field(field(p, 3, b'\0'), 24, boot)
+            if p.kind == 0x95:
+                flags = (int.from_bytes(p.payload[12:16], 'big') & ~256) | 128
+                return field(field(p, 4, boot), 12, struct.pack('>I', flags))
+            if p.kind in (0xa5, 0xa6):
+                return field(field(p, 4, boot), 1, bytes([p.payload[1] & 127]))
+            return p
+
+        rows = [(t, r, d[:4]+boot if r == 0x704 else d, s)
+                for t, r, d, s in rewrite(self.frames, live)]
+        for build_mode in (None, 0, 1):
+            log = self.log.replace('peer=44', f'peer={peer}').replace('simulated=1', 'simulated=0')
+            log = log.replace('live_build=0', f'live_build={build_mode}') if build_mode is not None else ''
+            result = analyze(rows, 4096, log.splitlines())
+            self.assertNotIn('690', result['completed'])
+            for issue in ('live_payload_peer', 'live_stop'):
+                self.assertIn(issue, result['findings'])
+            if build_mode is not None:
+                issue = 'uart_live_build' if build_mode else 'uart_build_disagreement'
+                self.assertIn(issue, result['findings'])
+        self.assertIn('uart_live_build', self.report(self.log.replace('live_build=0', 'live_build=1'))['findings'])
+        evidence = self.report(self.log + f'D07 payload boot={peer}\nD07 live=1 layout=2 simulated=0\n')
+        self.assertIn('uart_live_payload_peer', evidence['findings'])
+        self.assertIn('uart_live_payload_health', evidence['findings'])
+
+    def test_health_screen_matches_ihu_receiver(self):
+        # Re-encode with correct CRCs, preserving sender echo at the peer.
+        with tempfile.TemporaryDirectory() as tmp:
+            c = build(tmp)
+        for route, request, offset, value, issue in [
+                (RADIO, 14, 26, bytes(3), 'radio_status_or_inhibit'),
+                (EPS, 13, 18, b'\0\4', 'eps_controller_sequence'),
+                (PAYLOAD, 15, 16, b'\xff'*4, 'bad_payload_status')]:
+            with self.subTest(issue=issue):
+                rows = rewrite(self.frames, lambda p: field(p, offset, value)
+                               if p.request == request and p.sender != 4096 else p)
+                changes = {(r[0]//1000, r[1]): r[2] for r, old in zip(rows, self.frames) if r != old}
+                b = Bus(c)
+                receive = c.sim_receive
+
+                def deliver(can_id, data, size, now):
+                    data = changes.pop((now-1, can_id), data)
+                    receive(can_id, data, size, now)
+
+                with patch.object(c, 'sim_receive', deliver):
+                    b.start()
+                self.assertFalse(changes)
+                self.assertEqual(b.stats(route)['bad'], 1)
+                self.assertFalse(c.sim_fresh(route))
+                result = analyze(rows, 4096)
+                self.assertIn(issue, result['findings'])
+                if route == PAYLOAD:
+                    self.assertFalse(c.sim_stop(b.now))
+                    self.assertIn('invalid_stop', result['findings'])
+
+    def test_eps_sources_and_rebaseline(self):
+        for pack, charger, expected in [(2899, 6399, []),
+                                        (2900, 6400, ['eps_pack_stale', 'eps_charger_stale'])]:
+            issues = []
+            eps = EPSReports()
+            body = health(65535, 10000, pack_age_ms=pack, charger_age_ms=charger)
+            self.assertTrue(eps.observe(body, True, 0, 100000, issues.append))
+            self.assertEqual(issues, expected)
+        issues = []
+        self.assertTrue(eps.observe(health(0, 15000), False, 1000000, 1100000, issues.append))
+        self.assertFalse(issues)
+        self.assertTrue(eps.observe(health(0, 15000), True, 2000000, 2100000, issues.append))
+        self.assertTrue(eps.last['baseline'])
+        self.assertTrue(eps.observe(health(1, 15000), False, 3000000, 3100000, issues.append))
+        self.assertEqual(issues, ['eps_pack_unqualified', 'eps_charger_unqualified'])
+        issues.clear()
+        self.assertTrue(eps.observe(health(2, 20000), False, 4000000, 4100000, issues.append))
+        self.assertFalse(issues)
+        eps.observe(health(3, 20000, pack_mv=10, raw_vbat=100), False, 5000000, 5100000, issues.append)
+        self.assertIn('eps_pack_conflict', issues)
+        self.assertIn('eps_charger_conflict', issues)
+
+    def test_radio_timing_and_receive_session(self):
+        trial = rewrite(self.frames, lambda p: field(p, 26, bytes.fromhex('40ae81'))
+                        if p.kind == 0xa9 else p)
+        self.assertFalse(analyze(trial, 4096)['findings'])
+        muted = rewrite(self.frames, lambda p: field(field(p, 2, b'\0'), 4, b'\xff')
+                        if p.kind == 0xa9 else p)
+        self.assertIn('radio_status_or_inhibit', analyze(muted, 4096)['findings'])
+        expired = [(t + 4000000 if t >= 6000000 else t, r, d, s) for t, r, d, s in self.frames]
+        self.assertIn('radio_lease_expired', analyze(expired, 4096)['findings'])
+
+    def test_payload_uptime_and_cross_lane_replay(self):
+        later = [(t+2000000, r, d, s) for t, r, d, s in self.frames
+                 if r in (0x740, 0x741) and t >= 7500000]
+        later = rewrite(later, lambda p: replace(p, request=19))
+        prior = [row for row in self.frames if row[0] < 8000000]
+        self.assertIn('payload_uptime', analyze(prior + later, 4096)['findings'])
+        for request in (15, 65551):
+            rows = rewrite(self.frames, lambda p: replace(p, request=request) if p.request == 17 else p)
+            result = analyze(rows, 4096)
+            self.assertEqual('duplicate_or_old_request' in result['findings'], request == 15)
+            self.assertEqual(result['completed']['690'], int(request != 15))
+
+    def test_reply_boundary_and_unverified_timing(self):
+        early = sorted((t-14500 if r == 0x691 and t < 8100000 else t, r, d, s)
+                       for t, r, d, s in self.frames)
+        self.assertIn('premature_reply', analyze(early, 4096)['findings'])
+        late = sorted((t+70000000 if r == 0x691 and t > 8100000 else t, r, d, s)
+                      for t, r, d, s in self.frames)
+        result = analyze(late, 4096)
+        self.assertIn('final_wire_late', result['findings'])
+        self.assertEqual(result['stops'][17]['final_timing'], 'late')
+        self.assertNotIn('690', result['completed'])
+        self.assertEqual(analyze(self.frames, 4096)['stops'][17]['final_timing'], 'unverified')
+        self.assertEqual(self.report()['stops'][17]['final_timing'], 'within_bound')
+
+    def test_uart_release_and_load_correlation(self):
+        line = 'D12 queued=0 ready=1 peak_1s=186 peak_100ms=75 excess=1/1\n'
+        self.assertIn('uart_load_review', self.report(self.log + line)['findings'])
+        header = 'primary_boot,peer_boot,route,request,release_ms\n'
+        releases = read_releases(StringIO(header + '4096,42,eps,16,8000\n'), 4096)
+        for stamp, outcome in [(8249, 'within_bound'), (8250, 'late')]:
+            log = self.log.replace('D12 eps high', f'D12 eps sample=16 at_ms={stamp} boot=42 fresh=1 high')
+            result = self.report(log, releases=releases, offset=0, uncertainty=0)
+            self.assertEqual(result['uart']['health_timing']['eps'][outcome], 1)
+            self.assertEqual('health_deadline' in result['findings'], stamp == 8250)
+            self.assertEqual(self.report(log)['uart']['health_timing']['eps']['unverified'], 6)
+            self.assertIn('uart_historical_sample', self.report(log.replace('fresh=1', 'fresh=0'))['findings'])
+            self.assertIn('uart_sample_disagreement', self.report(log.replace('boot=42', 'boot=43'))['findings'])
+        with self.assertRaises(ValueError):
+            read_releases(StringIO(header + '4097,42,eps,16,8000\n'), 4096)
 
     def test_reject_invalid_input(self):
         for data in ('', 'time_us,can_id,data,source\n0,701,bad,?\n',

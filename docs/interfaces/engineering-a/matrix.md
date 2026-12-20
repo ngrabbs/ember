@@ -35,12 +35,12 @@ both records, empty synthetic journals and an idle CAN A bus. Use the
 | INT-02 | Probe EPS, radio, then ready payload | Three fresh sessions, matching primary observed by monitor |
 | INT-03 | Run staggered polls for ten seconds | 0/250/500 ms phases, no arbitration loss, rolling peaks within targets |
 | INT-04 | Simulated ON, supervised readiness, STOP, drain, explicit OFF | Reject early OFF, two modeled state changes, explicit recovery |
-| INT-05 | Overlap STOP, EPS reply and pending capture write | STOP wins, A5 before drain, healthy EPS/radio, synchronized file before A6 |
+| INT-05 | Overlap STOP, EPS reply and pending capture write. Also interrupt a partial status poll | STOP wins, A5 before drain, healthy EPS/radio, synchronized file before A6. Identify interrupted polls separately |
 | INT-06 | Remove A across inventory aging, restart A | No B takeover, radio lease expires, new A boot needs fresh sessions |
 | INT-07 | Invalid gauge, later fresh input, EPS reply loss | Refuse initial ON, no automatic cut, radio still fresh |
 | INT-08 | Collide STOP and Y24, recover, reset radio | STOP wins, RX lease lost, fresh discovery restores it, reset retires session |
 | INT-09 | Lose A6 after local echo or change EPS bus-off count | Unknown or revoked authority, no modeled OFF |
 | INT-10 | Saturate routine load then overflow each ring independently | STOP admitted despite load, lost frame counted, pending outcome unknown, inhibit |
 | INT-11 | Inhibit on bus-off, restart primary, probe EPS | Silent until reset, fresh EPS only, no replay |
-| INT-12 | Replace assignment with B primary, preserve journals | Revision advances, old boot refused, B can establish fresh sessions |
+| INT-12 | Reassign B with A isolated, preserve journals. Separately inject retired A service requests and a stale discovery frame on CAN A | B alone commands. EPS stays with B. Radio loses RX and Jetson stops on conflicting discovery. Require explicit restart, fresh sessions and no replay |
 | INT-13 | Compare stepped and accelerated clocks, then run endurance | Identical short-run summaries and exact full-run counts per plan |

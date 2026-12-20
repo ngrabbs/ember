@@ -58,8 +58,10 @@ class Work:
 
 
 class Bus:
-    def __init__(self, c, *, pair=PAIR, journals=None, record=True):
+    def __init__(self, c, *, pair=PAIR, journals=None, record=True, monitor_connected=True):
         self.c, self.pair = c, pair
+        self.monitor_connected = monitor_connected
+        self.payload_failures = []
         self.journals = journals or {name: (ct.c_uint64 * 2048)(*([-1]*2048)) for name in 'AB'}
         self.now = 0
         self.out = ct.create_string_buffer(8)
@@ -110,12 +112,17 @@ class Bus:
             if not self.eps.commanded or not self.c.sim_record():
                 raise RuntimeError('simulated ON failed')
         self.until(4770)
-        self.work = work or Work()
-        self.payload = d07.Peer(dict(git='ab'*20, dirty=1, version='0.8.0'), 44,
-                                self.pair.revision, self.pair.primary, self.now, self.work)
+        self.start_payload(44, work)
         self.c.sim_ready(1)
         self.probe(4)
         self.until(8000)
+
+    def start_payload(self, boot, work=None):
+        if self.payload and (self.payload.stage != 'failed' or self.payload.boot == boot):
+            raise RuntimeError('expected failed peer and new boot')
+        self.work = work or Work()
+        self.payload = d07.Peer(dict(git='ab'*20, dirty=1, version='0.8.0'), boot,
+                                self.pair.revision, self.pair.primary, self.now, self.work)
 
     def switch(self, target):
         if type(self.eps) is BenchEPS:
@@ -135,11 +142,20 @@ class Bus:
             self.payload.confirm(route, data, t)
         if source != 'ihu' and route not in self.drop and not self.offline:
             c.sim_receive(route, data, len(data), t)
-        c.peers_receive(route, data, len(data), t)
+        c.peers_receive(route, data, len(data), t, self.monitor_connected)
         if source == 'ihu' or source == 'inject':
             self.eps_tx.extend(self.eps.feed(route, data, t))
-            if self.payload:
-                self.payload.feed(route, data, t)
+            if self.payload and self.payload.stage not in ('simulated', 'failed'):
+                try:
+                    self.payload.feed(route, data, t)
+                except RuntimeError as error:
+                    # INT-12 injects a retired assignment. Only the Jetson
+                    # process exits. Leave the bus running to observe expiry.
+                    if (source != 'inject' or self.payload.stage != 'failed' or
+                            str(error) != 'conflicting D04 assignment'):
+                        raise
+                    self.payload_tx.clear()
+                    self.payload_failures.append((t, str(error)))
 
     def tick(self):
         t, c = self.now, self.c

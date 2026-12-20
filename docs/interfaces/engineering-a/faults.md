@@ -19,7 +19,7 @@ the hardware bus. Use the named tests and save their log with the run ID.
 | F08 | Reject or fail a checked write, lose final echo | Withhold successful completion or record local failure. No automatic repeat | [Jetson tests](../../../firmware/ihu/tests/test_payload_d07.py) |
 | F09 | Burst routine traffic, then exceed 48 shared or 16 STOP entries | Count overload, admit STOP ahead of background traffic, latch silent on overflow, record unknown | INT-10 |
 | F10 | Inject bus-off at IHU after polling | No traffic until reset. Reconcile each peer separately. No command replay | INT-11 |
-| F11 | Retire A and reprovision B with newer assignment | Reject the former boot. Establish new sessions. Physical isolation remains a BQ-03 check | INT-12 |
+| F11 | After isolated reassignment inject former A service requests, then test an old A discovery on the shared bus in a separate run | Reject the former boot. Check EPS ownership, RX loss and Jetson exit. After three failed polls require explicit probes, new Jetson boot and fresh status. Physical isolation remains a BQ-03 check | INT-12 |
 | F12 | Damage, duplicate or reorder recorded packets, remove A5 or A6, skew clocks | Analyzer reports specific findings or unverified timing. Never infer halt | [Trace regressions](../../../firmware/ihu/tests/test_qualification_trace.py) |
 
 Record the exact injected event, expected and actual counters, session IDs,

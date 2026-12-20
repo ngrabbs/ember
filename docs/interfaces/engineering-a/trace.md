@@ -5,6 +5,12 @@ files only. Start with the simulated pair from the [offline runner](README.md).
 The generated UART excerpt uses the simulated IHU clock and has no measured
 stack margin. The zero offset and uncertainty apply only to that example.
 
+Use the default simulation-only IHU and Jetson builds. Live boot IDs,
+live STOP, a supervised image or a different observation budget require
+review. The analyzer compiles the repository's [C health checks](../../../firmware/ihu/tests/qualification/health.c)
+in a temporary directory with the host C11 compiler. It links no hardware
+driver or power command implementation. Run from the trusted checkout.
+
 ```sh
 python3 -m firmware.ihu.tests.qualification.trace ../ea-quick/simulated.csv \
   --boot 4096 --uart ../ea-quick/simulated.log --offset-us 0 --uncertainty-us 0
@@ -38,6 +44,31 @@ time_us,can_id,data,source
   complete D04/D07/D08/D09/D12 snapshots. Treat raw UIDs as private.
   Missing reports or censored intervals leave the affected checks open.
 
+## Health and validation evidence
+
+For the optional `--releases releases.csv` input, use independently
+instrumented scheduled release times in the same TIM2 ticks as the primary
+UART. The stock UART provides validation times only. Keep the original
+capture and identify any instrumented build. Use decimal numbers, the full
+request number and route name `eps`, `radio` or `payload`. For example
+
+```csv
+primary_boot,peer_boot,route,request,release_ms
+4096,42,eps,16,8000
+```
+
+Match one release to a complete exchange and a fresh D12 sample with the
+same boot pair, route and full request. Validation at 250 ms is late.
+An absent release or missing UART snapshot leaves that interval unverified.
+Record suppressed polls separately. Never substitute first SOF for release.
+
+Check both allowed radio timing profiles, muted first health, subsequent
+RX and the three-second lease. A repeated controller sequence or frozen
+Jetson uptime cannot renew health. EPS quality screening uses the measured
+wire span in whole milliseconds. Queue and validation delays can further
+age a sample. Check the actual UART qualities independently. The first
+same-boot EPS reconnect report only establishes a baseline.
+
 ## Clocks and results
 
 Use a shared time reference or independently measured markers on both
@@ -53,8 +84,11 @@ used as the first bit. A threshold-straddling interval stays unverified.
 |---|---|
 | `frames_by_id`, `peer_boots`, `completed` | Counts by route, discovery boot observations and completed packet exchanges. Check the physical assignment separately |
 | `health_polls` | Health request counts, last request SOF and largest start-to-start gap per peer. Compare with the scheduled 1 Hz and documented skips |
+| `eps_last` | Most recent screened controller, U7 and U6 qualities and observed age estimates. A completed transport exchange alone does not establish valid measurements |
+| `interrupted_polls` | Partial status query consistent with STOP preemption. Review the trace and scheduler evidence. Other incomplete packets remain findings |
+| `uart.health_timing`, `uart.load_maxima` | Counts of within-bound, late and unverified health exchanges by route, plus observed peaks and excess counters from the primary |
 | `max_first_to_last_sof_us` | Largest first request SOF to last reply fragment SOF per route. STOP ends at A5. This is a lower bound on total latency. Independently compare scheduled release and full validation for the 250 ms limit |
-| `stops` | Join by primary boot, peer boot and full request. Compare submission to A4 SOF (≤10 ms), A5 validation (firmware expires at 250 ms) and A5-to-A6 interval against the selected observation budget. A6 covers application data only |
+| `stops` | Join by primary boot, peer boot and full request. Check `sof_10ms`, `accept_timing` (under 250 ms) and `final_timing` (under 15,000 ms in simulation). A6 covers application data only. Without UART, wire evidence may expose lateness but cannot verify validation deadlines |
 | `routine_1s`, `total_100ms` | Sliding half-open windows, 135 bits per observed frame at 500 kbit/s. Routine excludes STOP. Review above 185/74 frames or 5%/20%. This estimate cannot replace instrumented utilization and error analysis |
 | `uart` | Minimum observed CAN/console stack free words and per-route maxima for cumulative counters and queue high-water marks. Shared maxima must not be summed across routes |
 | `findings`, `examples` | Counts and first twenty examples. UART findings reflect snapshots, not individual on-wire events. Keep the raw trace for diagnosis |

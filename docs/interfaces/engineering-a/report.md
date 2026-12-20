@@ -18,6 +18,9 @@ Blank fields confer no acceptance. Use one row per scenario and variant.
 | Boot IDs, peer discovery, reset and recovery times | |
 | STOP request, submission, A4 SOF, A5 and A6 validation and local echo | |
 | Worst short response, missed deadlines and lost control frames | |
+| Poll releases, matched validations, late and unverified counts, UART load excess, interrupted polls | |
+| Steady current by feed and load, JP3 + JP4 ≤100 mA and radio ≤400 mA at 5 V, EPS ≤350 mA and radio ≤150 mA at 3.3 V (provisional) | |
+| Isolated fixture evidence, R44 return check, H2.45/46 breaks, PB9/TP9, PB15/TP11 and R53 changeover | |
 | Sliding routine and burst peaks, errors, retries and uncovered intervals | |
 | Per-route counters, queue high-water marks and minimum free stack words | |
 | Rails, current, ripple, temperatures, RF floor and monitor silence | |

@@ -5,15 +5,18 @@ import csv
 import json
 from pathlib import Path
 import struct
+import subprocess
 
-from firmware.payload import engineering_a as d07
-from firmware.payload.protocol import Reassembler
+from firmware.payload.protocol import Packet, Reassembler, fragments
+from .health import EPSReports, validators
 
 NODES = {1: 'eps', 2: 'radio', 4: 'payload'}
 ROUTES = {0x690: 4, 0x6a0: 1, 0x710: 2, 0x740: 4}
 # Request type, reply type, request bytes, reply bytes. No A2/A3 or RF commands.
 POLL = {1: (0xa0, 0xa1, 4, 96), 2: (0xa8, 0xa9, 4, 32), 4: (0x94, 0x95, 0, 28)}
 HEADER = ['time_us', 'can_id', 'data', 'source']
+FINAL_US = 15_000_000  # Default D07 simulation observation budget, never a cut delay.
+LEASE_US = 3_000_000
 
 
 def read_csv(stream):
@@ -63,7 +66,10 @@ class Trace:
         self.unknown = 0
         self.spans, self.stops = {}, {}
         self.changes = []
-        self.hello_permits = set()
+        self.hello_permits = {}
+        self.radio_renewed = self.uptime = self.eps = None
+        self.interrupted = []
+        self.samples = {}
         self.capable_at = None
         self.polls = {}
 
@@ -137,13 +143,33 @@ class Trace:
                 or self.now - self.probe[2] >= 1000000):
             return self.flag('unmatched_discovery')
         self.probe = None
-        self.hello_permits.add(node)
+        if node == 4 and boot >> 31:
+            self.flag('live_payload_peer')
+        self.hello_permits[node] = self.last_probe[0]
         if self.peers.get(node) != boot:
             if node in self.peers:
                 self.flag('peer_boot_change')
             self.changes.append(dict(time_us=self.now, node=node, boot=boot))
             self.peers[node] = boot
             self.phase[node] = 'probed'
+            if node == 1:
+                self.eps = EPSReports()
+            elif node == 4:
+                self.capable_at = self.uptime = None
+
+    def interrupt_poll(self, stop, start):
+        """Recognize only an exact partial status query at a STOP boundary."""
+        reader = self.readers.get(0x740)
+        if (not reader or not reader.active or
+                not 0 < start - self.previous[0x740] <= start - self.first[0x740] < 250000):
+            return
+        # D12 can preempt a partially sent 94. The next full request is A4.
+        if stop.request - 1 <= self.last_request.get(4, 0) or reader.token != ((stop.request - 1) & 0xffff):
+            return
+        query = Packet(0x94, self.boot, self.boot, stop.request - 1)
+        if reader.next < len(list(fragments(query))) and query.encode().startswith(reader.used):
+            self.interrupted.append(dict(request=query.request, stop=stop.request, at_us=start))
+            self.readers[0x740] = Reassembler(0x740)
 
     def packet(self, base, route, p):
         node = ROUTES[base]
@@ -155,14 +181,18 @@ class Trace:
         if peer is None:
             return self.flag('no_discovery')
         if route == base:
+            start = self.first[route]
             request = (p.kind, len(p.payload))
             if base == 0x690:
+                if peer >> 31 or (p.payload and p.payload[0] & 128):
+                    self.flag('live_stop')
                 expected, size = 0xa5, 8
                 if (request != (0xa4, 4) or self.phase[node] != 'live' or
-                        self.capable_at is None or self.first[route] - self.capable_at >= 3000000):
+                        self.capable_at is None or not 0 < start - self.capable_at < LEASE_US):
                     return self.flag('invalid_stop')
             elif request == (1, 0):
-                if node not in self.hello_permits:
+                probe = self.hello_permits.get(node)
+                if probe is None or (node in (2, 4) and self.now - probe >= LEASE_US):
                     return self.flag('hello_without_probe')
                 expected, size = 2, 0
             elif request == (0x18, 0) and self.phase[node] == 'hello':
@@ -173,17 +203,24 @@ class Trace:
                     return self.flag('forbidden_request_or_phase')
             if p.payload and int.from_bytes(p.payload, 'big') != peer:
                 return self.flag('wrong_target_boot')
-            if p.request <= self.last_request.get(base, 0):
+            # Node 4 has two independent lanes, but one replay high-water mark.
+            if p.request <= self.last_request.get(node, 0):
                 return self.flag('duplicate_or_old_request')
             if base in self.pending:
                 self.flag('missing_reply')
-            self.last_request[base] = p.request
-            self.pending[base] = (p.request, peer, expected, size, self.first[route])
             if base == 0x690:
-                self.stops[p.request] = dict(peer=peer, start_us=self.first[route])
+                self.interrupt_poll(p, start)
+            self.last_request[node] = p.request
+            self.pending[base] = (p.request, peer, expected, size, start, self.now)
+            if base == 0x690:
+                self.stops[p.request] = dict(peer=peer, start_us=start)
                 self.capable_at = None
             elif expected == 2:
-                self.hello_permits.remove(node)
+                if node == 2:
+                    self.radio_renewed = probe
+                if node == 4:
+                    self.capable_at = None
+                del self.hello_permits[node]
                 self.phase[node] = 'awaiting_hello'
             elif expected == POLL[node][1]:
                 poll = self.polls.setdefault(NODES[node], dict(count=0, max_gap_us=0))
@@ -197,7 +234,9 @@ class Trace:
         match = self.pending.get(base)
         if not match or match[:2] != (p.request, p.sender):
             return self.flag('duplicate_or_unmatched_reply')
-        _, _, expected, size, start = match
+        _, _, expected, size, start, boundary = match
+        if self.first[route] <= boundary:
+            return self.flag('premature_reply')
         if p.kind == 0x7f:
             del self.pending[base]
             return self.flag('rejected_request')
@@ -206,38 +245,55 @@ class Trace:
         data = p.payload
         if expected == 0x19 and (data[3] > 1 or int.from_bytes(data[24:28], 'big') != peer):
             return self.flag('bad_identity')
-        if expected == 0xa9 and (data[:2] != bytes([1, 24]) or data[2] > 1 or
-                                 data[3] != 255 or data[4] != (255, 253)[data[2]] or
-                                 data[5] & 0xa8 or data[24] or data[25] or data[29] or
-                                 (self.phase[node] == 'identified' and data[2] != 0)):
-            return self.flag('radio_status_or_inhibit')
-        if expected == 0xa1 and (data[:3] != bytes([1, 2, 4]) or data[3] & 8):
-            return self.flag('eps_status_or_command_high')
+        if node == 2:
+            if self.radio_renewed is None or self.now - self.radio_renewed >= LEASE_US:
+                self.phase[node] = 'expired'
+                return self.flag('radio_lease_expired')
+            if expected == 0xa9:
+                mode = 0 if self.phase[node] == 'identified' else 1
+                if not validators().check_radio(data, len(data)) or data[2] != mode:
+                    return self.flag('radio_status_or_inhibit')
+            self.radio_renewed = start
+        if expected == 0xa1:
+            if not self.eps.observe(data, self.phase[node] == 'identified', start, self.now, self.flag):
+                return
         if expected == 0x95:
-            flags = int.from_bytes(data[12:16], 'big')
-            if (data[:2] != bytes([2, 4]) or int.from_bytes(data[4:8], 'big') != peer or
-                    bool(flags & d07.SIMULATED) == bool(peer >> 31)):
+            self.capable_at = None
+            capable = validators().check_payload(data, len(data), peer)
+            if capable < 0:
                 return self.flag('bad_payload_status')
-            # Worker, storage, STOP capability and admission open.
-            required = d07.CAPABLE | d07.STORAGE | d07.WORKER
-            ready = (data[2] in (d07.IDLE, d07.BUSY) and flags & required == required
-                     and not flags & d07.INHIBITED and not any(data[26:28]))
-            self.capable_at = self.now if ready else None
+            uptime = int.from_bytes(data[8:12], 'big')
+            if self.uptime is not None and not 0 < (uptime - self.uptime) % 2**32 < 2**31:
+                return self.flag('payload_uptime')
+            self.uptime = uptime
+            if capable:
+                self.capable_at = self.now
         if base == 0x690:
             flags = (1 if expected == 0xa5 else 15) | (0 if peer >> 31 else 128)
             if data != struct.pack('>BBHI', 1, flags, 0, peer):
                 return self.flag('bad_stop_evidence')
-            self.stops[p.request]['a5_us' if expected == 0xa5 else 'a6_us'] = self.now
+            stop = self.stops[p.request]
+            stop['a5_us' if expected == 0xa5 else 'a6_us'] = self.now
+            if expected == 0xa6 and self.now - boundary >= FINAL_US:
+                stop['final_timing'] = 'late'
+                self.flag('final_wire_late')
         if expected != 0xa6:
             span = self.now - start
             key = f'{base:03x}'
             self.spans[key] = max(span, self.spans.get(key, 0))
             if span >= 250000:
                 self.flag('short_exchange_late')
+                if node == 4:
+                    self.capable_at = None
+                return
         if expected == 0xa5:
-            self.pending[base] = (p.request, peer, 0xa6, 8, start)
+            self.pending[base] = (p.request, peer, 0xa6, 8, start, self.now)
             return
         del self.pending[base]
+        if expected == POLL[node][1] and not (node == 1 and self.eps.last['baseline']):
+            self.samples[NODES[node], p.request] = peer, start, self.now
+        if expected == 0xa6 and stop.get('final_timing') == 'late':
+            return
         self.completed[f'{base:03x}'] += 1
         if base != 0x690:
             self.phase[node] = {2: 'hello', 0x19: 'identified'}.get(expected, 'live')
@@ -250,20 +306,61 @@ class Trace:
         for reader in self.readers.values():
             if reader.active:
                 self.flag('incomplete_packet')
-        for _, _, kind, _, _ in self.pending.values():
+        for _, _, kind, _, _, _ in self.pending.values():
             self.flag('missing_final' if kind == 0xa6 else 'missing_reply')
         if self.routine.peak > 185 or self.burst.peak > 74:
             self.flag('load_review')
         return dict(frames_by_id=self.ids, unattributed_frames=self.unknown,
                     routine_1s=self.routine.summary(), total_100ms=self.burst.summary(),
                     peer_boots=self.changes, completed=self.completed, health_polls=self.polls,
+                    interrupted_polls=self.interrupted, eps_last=self.eps.last if self.eps else {},
                     max_first_to_last_sof_us=self.spans, stops=self.stops,
                     findings=self.issues, examples=self.examples)
 
 
-def uart(lines, trace, offset, uncertainty):
+def read_releases(stream, primary):
+    """Optional independently recorded D12 releases in primary TIM2 ticks."""
+    rows = csv.reader(stream)
+    if next(rows, None) != ['primary_boot', 'peer_boot', 'route', 'request', 'release_ms']:
+        raise ValueError('invalid D12 release log header')
+    releases = {}
+    for row in rows:
+        origin, peer, name, request, stamp = row
+        key = name, int(request)
+        if (int(origin) != primary or name not in NODES.values() or key in releases or
+                not 0 < int(peer) <= 0xffffffff or not 0 < key[1] <= 0xffffffff or
+                not 0 <= int(stamp) <= 0xffffffff):
+            raise ValueError('invalid or duplicate D12 release')
+        releases[key] = int(peer), int(stamp)
+    return releases
+
+
+def health_timing(trace, releases, stamps, offset, uncertainty):
+    counts = {name: Counter() for name in NODES.values()}
+    for key in releases.keys() - trace.samples.keys():
+        trace.flag('unmatched_release')
+    for key, (peer, start, end) in trace.samples.items():
+        result = 'unverified'
+        stamp = stamps.get(key)
+        if key in releases:
+            actual, release = releases[key]
+            if actual != peer:
+                trace.flag('release_boot_mismatch')
+            elif offset is not None and start < release * 1000 + offset - uncertainty:
+                trace.flag('release_after_sof')
+            elif stamp is not None:
+                if ((stamp - release) & 0xffffffff) >= 250:
+                    result = 'late'
+                    trace.flag('health_deadline')
+                else:
+                    result = 'within_bound'
+        counts[key[0]][result] += 1
+    return counts
+
+
+def uart(lines, trace, offset, uncertainty, releases):
     """Join retained D07 outcomes using the current D04 boot and full request."""
-    lows, counters, events = [], {}, {}
+    lows, counters, events, stamps, load = [], {}, {}, {}, {}
     conflicts = set()
     matched = False
     snapshots = 0
@@ -286,11 +383,36 @@ def uart(lines, trace, offset, uncertainty):
                 if fields['stack_free_words'] != 'unavailable':
                     can, console = map(int, fields['stack_free_words'].split('/'))
                     lows = [min(x, y) for x, y in zip(lows or [can, console], [can, console])]
+            elif words[0] == 'D12' and 'queued' in fields:
+                routine, burst = map(int, fields['excess'].split('/'))
+                for key, value in [('peak_1s', int(fields['peak_1s'])),
+                                   ('peak_100ms', int(fields['peak_100ms'])),
+                                   ('routine_excess', routine), ('burst_excess', burst)]:
+                    load[key] = max(load.get(key, 0), value)
+                if routine or burst or load['peak_1s'] > 185 or load['peak_100ms'] > 74:
+                    trace.flag('uart_load_review')
             elif words[0] == 'D12' and words[1] in ('stop', 'eps', 'radio', 'payload', 'discovery', 'other'):
                 peak = counters.setdefault(words[1], {})
                 for key in ('high', 'drops', 'bad', 'dup', 'busy', 'skip', 'timeout', 'missed',
                             'errors', 'reject'):
                     peak[key] = max(peak.get(key, 0), int(fields[key]))
+                if words[1] in NODES.values() and 'sample' in fields:
+                    key = words[1], int(fields['sample'])
+                    fresh, peer, stamp = (int(fields[k]) for k in ('fresh', 'boot', 'at_ms'))
+                    if fresh not in (0, 1) or not 0 <= stamp <= 0xffffffff:
+                        raise ValueError('invalid sample fields')
+                    if not fresh:
+                        if key[1]:
+                            trace.flag('uart_historical_sample')
+                        continue
+                    sample = trace.samples.get(key)
+                    if (not matched or not sample or sample[0] != peer or
+                            (key in stamps and stamps[key] != stamp) or
+                            (offset is not None and sample[2] > stamp * 1000 + offset + uncertainty)):
+                        trace.flag('uart_sample_disagreement')
+                        stamps[key] = None
+                    else:
+                        stamps[key] = stamp
             elif words[0] == 'D08' and fields.get('PB15_cmd') == '1':
                 trace.flag('uart_command_high')
             elif words[0] == 'D08' and 'switch' in fields:
@@ -299,11 +421,23 @@ def uart(lines, trace, offset, uncertainty):
             elif words[0] == 'D09' and fields.get('live') == '1':
                 if fields['tx_inhibited'] != '1' or fields['rf_queue'] != '0' or fields['fault'] != '0':
                     trace.flag('uart_radio_inhibit')
+            elif words[0] == 'D07' and 'boot' in fields:
+                if int(fields['boot']) >> 31:
+                    trace.flag('uart_live_payload_peer')
+            elif words[0] == 'D07' and fields.get('live') == '1' and fields.get('layout') == '2':
+                if fields['simulated'] != '1':
+                    trace.flag('uart_live_payload_health')
             elif words[0] == 'D07' and 'stop' in fields:
                 if fields['cut'] != 'disabled' or fields['shutdown'] != 'unconfirmed':
                     trace.flag('uart_cut_inhibit')
+                if fields['live_build'] != '0':
+                    trace.flag('uart_live_build')
                 if fields['stop'] == 'idle':
                     continue
+                if fields['simulated'] != '1':
+                    trace.flag('uart_live_stop')
+                    if fields['live_build'] == '0':
+                        trace.flag('uart_build_disagreement')
                 request = int(fields['request'])
                 stop = trace.stops.get(request)
                 if not matched or not stop or stop['peer'] != int(fields['peer']):
@@ -319,6 +453,9 @@ def uart(lines, trace, offset, uncertainty):
                 if (not all(0 <= v <= 0xffffffff for v in values[:3]) or
                         not 0 < values[3] <= 60000 or values[4] not in (0, 1)):
                     raise ValueError('invalid STOP fields')
+                if fields['live_build'] != '0' or values[3] * 1000 != FINAL_US:
+                    trace.flag('uart_stop_profile')
+                    conflicts.add(request)
                 if request in events:
                     old_state, old = events[request]
                     if (old[0] != values[0] or old[3:] != values[3:] or
@@ -337,6 +474,8 @@ def uart(lines, trace, offset, uncertainty):
     for request, stop in trace.stops.items():
         stop['shutdown'] = 'unconfirmed'
         stop['sof_10ms'] = 'unverified'
+        stop['accept_timing'] = 'unverified'
+        stop.setdefault('final_timing', 'unverified')
         if request not in events or request in conflicts:
             continue
         state, values = events[request]
@@ -350,8 +489,11 @@ def uart(lines, trace, offset, uncertainty):
             continue
         if has_accept:
             stop['accept_ms'] = (accepted - submitted) & 0xffffffff
+            stop['accept_timing'] = 'late' if stop['accept_ms'] >= 250 else 'within_bound'
         if has_final:
             stop['drain_ms'] = (final - accepted) & 0xffffffff
+            if stop['final_timing'] != 'late':
+                stop['final_timing'] = 'late' if stop['drain_ms'] >= budget else 'within_bound'
         if stop.get('accept_ms', 0) >= 250 or stop.get('drain_ms', 0) >= budget:
             trace.flag('uart_stop_deadline')
         if offset is None:
@@ -362,22 +504,26 @@ def uart(lines, trace, offset, uncertainty):
                 (has_accept and stop['a5_us'] > accepted * 1000 + offset + uncertainty) or
                 (has_final and stop['a6_us'] > final * 1000 + offset + uncertainty)):
             trace.flag('clock_or_event_mismatch')
+            for key in ('accept_timing', 'final_timing'):
+                if stop[key] == 'within_bound':
+                    stop[key] = 'unverified'
         elif delta - uncertainty > 10000:
             stop['sof_10ms'] = 'late'
             trace.flag('stop_sof_late')
         elif delta + uncertainty <= 10000:
             stop['sof_10ms'] = 'within_bound'
     return dict(snapshots=snapshots, min_stack_free_words_can_console=lows,
+                load_maxima=load, health_timing=health_timing(trace, releases, stamps, offset, uncertainty),
                 route_counter_maxima=counters, offset_us=offset, uncertainty_us=uncertainty)
 
 
-def analyze(frames, boot, lines=(), *, offset=None, uncertainty=None):
+def analyze(frames, boot, lines=(), *, offset=None, uncertainty=None, releases=None):
     if (offset is None) != (uncertainty is None) or (uncertainty is not None and uncertainty < 0):
         raise ValueError('supply both offset and nonnegative uncertainty or neither')
     trace = Trace(boot)
     for frame in frames:
         trace.frame(*frame)
-    summary = uart(lines, trace, offset, uncertainty)
+    summary = uart(lines, trace, offset, uncertainty, releases or {})
     result = trace.finish()
     result['uart'] = summary
     result['primary_boot'] = boot
@@ -390,20 +536,27 @@ def main():
     parser.add_argument('capture', type=Path)
     parser.add_argument('--boot', type=lambda s: int(s, 0), required=True)
     parser.add_argument('--uart', type=Path)
+    parser.add_argument('--releases', type=Path)
     parser.add_argument('--offset-us', type=int)
     parser.add_argument('--uncertainty-us', type=int)
     args = parser.parse_args()
     try:
+        releases = {}
+        if args.releases:
+            if not args.uart:
+                parser.error('release correlation requires --uart')
+            with args.releases.open(newline='') as log:
+                releases = read_releases(log, args.boot)
         with args.capture.open(newline='') as stream:
             if args.uart:
                 with args.uart.open() as log:
                     report = analyze(read_csv(stream), args.boot, log, offset=args.offset_us,
-                                     uncertainty=args.uncertainty_us)
+                                     uncertainty=args.uncertainty_us, releases=releases)
             else:
                 if args.offset_us is not None or args.uncertainty_us is not None:
                     parser.error('alignment requires --uart')
                 report = analyze(read_csv(stream), args.boot)
-    except (OSError, csv.Error, ValueError) as exc:
+    except (OSError, csv.Error, ValueError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2))
     return int(bool(report['findings']))

@@ -47,12 +47,13 @@ void radio_reset(uint32_t boot)
  * rather than granting receive on discovery or before the final TX echo. */
 int radio_live(void) { return radio.phase == D09_LIVE; }
 
-void peers_receive(unsigned id, const uint8_t *data, unsigned size, uint32_t now)
+void peers_receive(unsigned id, const uint8_t *data, unsigned size, uint32_t now,
+                   int monitor_connected)
 {
     cf_frame f = {.id = id, .size = size};
     if (size > sizeof(f.data)) return;
     memcpy(f.data, data, size);
-    ea_observe(&monitor, &f, now);
+    if (monitor_connected) ea_observe(&monitor, &f, now);
     d09_receive(&radio, &f, now);
 }
 

@@ -55,7 +55,9 @@ flowchart LR
 The [bus fixture](../../../firmware/ihu/tests/qualification/bus.py) boots
 both assignments with the production D04 decoder and synthetic journals.
 One C scheduler owns the bus. The other node observes frames through the
-monitor policy. The default library excludes the EPS power implementation.
+monitor policy. For INT-12 the retired MCU updates its journal in isolation
+and stays disconnected. Only the fault injector replays retired traffic.
+The default library excludes the EPS power implementation.
 Selected tests compile a separate host library for the [guarded simulation](../../../firmware/ihu/engineering_a/eps_power.md).
 Out-of-band fixture clearance and the 500 ms delay have no electrical meaning.
 The Y24 C session handler receives synthetic register values. The Python
