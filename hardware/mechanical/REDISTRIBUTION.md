@@ -1,6 +1,6 @@
 # Mechanical redistribution review
 
-Scope covers the changes introduced above main at aa45e1e. [Asset decisions](review.json) map all 47 candidates from the local migration. [Public hashes](assets.json) cover 20 files. Five additional inputs stay with the authorized operator. The remaining 22 are omitted. This is a publication decision based on available evidence, not legal clearance for every supplier or the existing repository.
+The first review covers the 47 candidates at eb54637 above main aa45e1e. The [new public assembly](PUBLIC-ASSEMBLY.md) has a separate [allowlist](interfaces/project-shapes.json) and is built in an empty document. Its named FCStd and four public previews are approved for publication. [Asset decisions](review.json) map all 47 candidates from the local migration. [Public hashes](assets.json) cover 20 files. Five additional inputs stay with the authorized operator. The remaining 22 are omitted. This is a publication decision based on available evidence, not legal clearance for every supplier or the existing repository.
 
 ## What is included
 
@@ -28,10 +28,10 @@ The [EasyEDA terms](https://easyeda.com/page/legal) distinguish original user wo
 - Both [Samtec ESQ-126-39-G-D](https://www.samtec.com/products/esq-126-39-g-d) copies match the [CADENAS attribution and digest](../comms/kicad/lib/3dmodels/README.md). Their headers specify [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/). Preserve credit and license with unchanged copies. Keep the cut-tail proxy, modified spacer and exports containing these adaptations local unless separately authorized. A format change alone is distinct from cutting geometry.
 - The payload uses TE [2199230-4](https://www.te.com/en/product-2199230-4.html) and [2309413-1](https://www.te.com/en/product-2309413-1.html). [TE website terms](https://www.te.com/en/policies-agreements/terms-of-use-te-com.html) restrict redistribution of covered content. The original acquisition route of each repository file still needs confirmation. Obtain the applicable grant or replace it with an independently modeled envelope.
 
-Keep the full assemblies, historical exploded models, populated board exports and their previews and drawings local. Hiding an object or converting a file can leave the model embedded. The historical Onshape parts and PrusaSlicer bundles are deferred pending source and embedded-content review. This does not establish that every deferred part is restricted.
+Keep the original full-detail assemblies, historical exploded models, populated board exports and their previews and drawings local. Hiding an object or converting a file can leave the model embedded. The historical Onshape parts and PrusaSlicer bundles are deferred pending source and embedded-content review. This does not establish that every deferred part is restricted.
 
 ## Existing main and next steps
 
 [Existing STEP inventory](existing-step-review.csv) lists 36 paths already in main. This branch leaves those files and their history unchanged. Documentation of an envelope is evidence of design intent, not proof of a supplier license. Prioritize the TE connectors, SFW15R, SM141K10TF, FDMC and LTC models and populated exports. See the [payload](../payload_compute/Models.md) and [EPS](../eps/rev_b/Models.md) source notes.
 
-For a public full-stack version, build a new base from project-owned solids and independently drawn dimensional proxies. Revalidate the board alignments, connector engagement and clearance results against that base. Never merge the private assembly history into a public branch. Removing a file in a later commit leaves earlier blobs reachable.
+The independent public stack uses EMBER shapes and dimensional proxies. Revalidate the board alignments, connector engagement and clearance results when changing those inputs. Never merge the private assembly history into a public branch. Removing a file in a later commit leaves earlier blobs reachable.

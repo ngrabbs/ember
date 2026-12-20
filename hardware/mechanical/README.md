@@ -1,6 +1,14 @@
 # EMBER 1U mechanical design
 
-This checkout builds eight EMBER parts without third-party downloads. The complete 1U fit study requires [five local inputs](REDISTRIBUTION.md) outside the repository.
+[**Open EMBER in FreeCAD**](assembly/EMBER-1U-Public.FCStd) · [Interior views, fit checks and sources](PUBLIC-ASSEMBLY.md)
+
+![EMBER 1U assembled](assembly/public-Assembly.png)
+
+The public proxy assembly and eight individual parts build without supplier downloads. The separate high-detail study uses [five local inputs](REDISTRIBUTION.md).
+
+## Public assembly
+
+From hardware/mechanical run `./Public.command` on a Mac with FreeCAD installed. This builds a new document from project-owned geometry and dimensional proxies, renders four views and checks the saved model. See [the assembly guide](PUBLIC-ASSEMBLY.md) for assumptions and limits.
 
 ## Public part build
 
@@ -20,7 +28,7 @@ The headless build writes to generated/parts and checks imported solid counts, v
 
 STEP files use assembly coordinates. Check orientation before printing. These parts are prototype studies.
 
-## Full local fit study
+## Optional private fit study
 
 For an authorized local copy, point EMBER_PRIVATE_CAD at the directory containing assembly/ and interfaces/ in the private mechanical workspace. Do not copy that tree into this checkout. The command below assumes the working directory is hardware/mechanical.
 
@@ -35,4 +43,4 @@ The full build requires a macOS graphical session, FreeCAD and KiCad 10 with its
 
 The nominal model uses the SDRB-M3 EPS, long-tail source artwork, a short-tail payload proxy and custom H2 relief. Recorded clearances are 1.130 mm to panel P1 and 1.380 mm to Cell420. The tests measure nominal geometry. They do not qualify the design or the connector retention.
 
-Keep generated files local, including visualizations, interchange files, logs and saved assemblies. See the [review](REDISTRIBUTION.md) before adding assets.
+Keep high-detail generated files local, including visualizations, interchange files, logs and saved assemblies. See the [review](REDISTRIBUTION.md) before adding assets.
