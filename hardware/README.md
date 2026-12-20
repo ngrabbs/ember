@@ -6,6 +6,7 @@
 
 | Board or instrument | Start here |
 |---|---|
+| Mechanical structure | [1U assembly and parts](mechanical/README.md) |
 | Electrical power | [EPS](eps/README.md) |
 | Solar panel | [PV panel](pv_panel/README.md) |
 | Housekeeping computer | [IHU](ihu/README.md) |

@@ -1,0 +1,33 @@
+*.FCBak
+*.FCStd[0-9]*
+*.FCStd.bak*
+*.FCStd.lock
+*.log
+*.bgcode
+*.gcode
+__pycache__/
+/generated/
+/scratch/
+# Full-fidelity studies and vendor downloads are local only.
+/assembly/**
+!/assembly/.gitkeep
+/interfaces/radio/
+/interfaces/*.gz
+/interfaces/*.step
+/prototypes/
+/references/
+/drawings/**
+!/drawings/.gitkeep
+/exports/**
+!/exports/.gitkeep
+/subsystems/payload/*.step
+*.3mf
+*.FCStd
+!subsystems/rbf/Guide105.FCStd
+*.zip
+*.bundle
+*.igs
+*.stp
+# Reviewed EMBER-only proxy assembly and publication previews
+!/assembly/EMBER-1U-Public.FCStd
+!/assembly/public-*.png
