@@ -145,6 +145,23 @@ class Integration(unittest.TestCase):
         cut = [row for row in b.trace if row[0] < 8505000]
         self.assertIn('incomplete_packet', analyze(cut, 4096)['findings'])
 
+    def test_int05_stop_during_status_reply(self):
+        b = self.bus
+        b.start()
+        self.stop(8550)
+        b.work.drain.set_result(None)
+        b.until(8950)
+        status_end = max(t for t, r, *_ in b.trace if r == 0x741)
+        stop = [t for t, r, *_ in b.trace if r == 0x690]
+        self.assertTrue(stop[0] < status_end < stop[-1])
+        report = analyze(b.trace, 4096)
+        self.assertFalse(report['findings'])
+        self.assertEqual(report['completed']['690'], 1)
+        # Without the previous valid poll, this reply would be too late.
+        no_baseline = [row for row in b.trace
+                       if not (7500000 <= row[0] < 7600000 and row[1] in (0x740, 0x741))]
+        self.assertIn('invalid_stop', analyze(no_baseline, 4096)['findings'])
+
     def test_int06_loss_of_primary(self):
         b = self.bus
         b.start()

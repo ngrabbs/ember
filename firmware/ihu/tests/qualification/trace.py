@@ -70,7 +70,7 @@ class Trace:
         self.radio_renewed = self.uptime = self.eps = None
         self.interrupted = []
         self.samples = {}
-        self.capable_at = None
+        self.capable_at = self.stop_basis = None
         self.polls = {}
 
     def flag(self, problem):
@@ -112,6 +112,9 @@ class Trace:
         self.previous[route] = time
         if data and data[0] & 1:
             self.first[route] = time
+            if route == 0x690:
+                # A 95 can finish during A4. Only earlier health can authorize it.
+                self.stop_basis = self.capable_at
         errors, timeouts = reader.errors, reader.timeouts
         packet = reader.feed(route, data, time / 1e6)
         if reader.timeouts != timeouts:
@@ -188,7 +191,7 @@ class Trace:
                     self.flag('live_stop')
                 expected, size = 0xa5, 8
                 if (request != (0xa4, 4) or self.phase[node] != 'live' or
-                        self.capable_at is None or not 0 < start - self.capable_at < LEASE_US):
+                        self.stop_basis is None or not 0 < start - self.stop_basis < LEASE_US):
                     return self.flag('invalid_stop')
             elif request == (1, 0):
                 probe = self.hello_permits.get(node)
