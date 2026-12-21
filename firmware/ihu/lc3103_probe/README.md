@@ -13,7 +13,8 @@ Use a clean checkout, Arm GNU embedded GCC with newlib-nano, CMake, Ninja,
 Python 3.10+ and a host C11 compiler with ASan/UBSan. The standalone CMake
 project uses the same pinned CMSIS and STM32 HAL dependencies, linker script
 and toolchain as the [LC3103 port](../stm32/README.md). It excludes the IHU
-application, FreeRTOS, assignments, journal writes, power control and RF.
+application, FreeRTOS, Engineering A assignment and boot records, power
+control and RF. Only the dedicated source boot page can receive writes.
 The only CAN driver linked is the ST FDCAN driver. The image has no raw
 frame command, periodic transmit task or automatic retry.
 
@@ -46,29 +47,60 @@ The operator must also verify board and position before any programming.
 Keep an image backup, restore plan and separate programming approval.
 Do not program Engineering A with this image.
 
+## Source boot page
+
+**Separate commissioning required.** The synthetic test supplies a modeled
+page. The ELF and BIN omit it. A board with an erased page stays LOCKED.
+Before approving a physical build, check ownership of the entire flash
+range against the saved LC3103 application and restore plan. This page
+may contain legacy code. Never erase it as part of a routine image update.
+
+- Reserve one 2 KiB page at `0x08003800–0x08003fff` on the dedicated
+  512 KiB B1 with bank swap disabled. The linker enforces the image
+  boundary. The generator has no page erase or option-byte write path.
+- Under the separate programming approval, assign a fresh series byte
+  (1–254) in the fixture log. Provision only the first eight bytes of an
+  erased page, in address order, as ASCII `BQ02SRC` followed by the raw
+  series byte. For example, the emulator uses `42 51 30 32 53 52 43 01`.
+  Verify readback. Leave the remaining doublewords erased. Writing FF
+  padding can consume their ECC bits. See [ST RM0444, flash programming](https://www.st.com/resource/en/reference_manual/rm0444-stm32g0x1-advanced-armbased-32-bit-mcus-stmicroelectronics.pdf#page=73).
+- Each eligible startup, including watchdog recovery, consumes one of
+  255 slots. The generator appends and verifies a single doubleword before
+  issuing codes. The low word is `0x42510000 | (series << 8) | slot` and
+  the high word is its complement. `source_boot` is the series and slot in
+  hex. Check that it advances across every reset. The Feather has its own
+  independent boot ID.
+- Stop on invalid, sparse or exhausted records, programming faults, ECC
+  faults, or any interrupted update. Preserve the page and review before
+  recommissioning. Never restore an earlier counter, reuse a series, or
+  erase the counter to clear a fault. If the page is lost or full, require
+  a newly recorded series under fresh approval. Retire the fixture from
+  this procedure when the series space is exhausted.
+
 ## Wiring and prerequisites
 
 Follow [BQ-01](../../../docs/interfaces/engineering-a/bench.md#bq-01--unpowered-configuration)
 and the instrument and abort plan. Verify the actual assembly, supply
 direction and probe wiring first. No hardware release is implied.
 
-- One independently supplied LC3103 STM A only. Verify STM B unpowered
-  without backfeed, including UART/SWD. A second active transceiver can
-  invalidate ACK attribution. Leave CAN B disconnected and JP2 open.
-  Disconnect Engineering A, EPS, solar, battery, Y24, Walter and payload.
-- Use isolated 3.3 V UART, 115200 8N1, no adapter supply. J9.5 PD3 goes
-  to adapter RX and J9.4 PD2 to adapter TX. Check the reference path.
-  Use separate terminals for this UART and Feather USB with DTR asserted.
-- Verify the fitted CAN A transceiver and connector continuity. PA11 RX
-  and PA12 TX are logic signals. Connect the **transceiver bus side**
-  L to L, H to H, plus common reference. Use short 120 Ω twisted pair.
-  Verify one 120 Ω end at LC3103 (measured JP1 branch or external plug
-  with JP1 open) and one at Feather Term. With power removed expect about
-  60 Ω total. Keep the short analyzer tap unterminated and listen-only.
-- Use a scope to capture source TXD and differential CAN with Feather
-  GP16, GP18, both rails and reset stimulus. Save both console logs and
-  instrument traces. Start capture before power-up. Verify idle source
-  TXD high, no drive or ACK at startup, reset or while waiting for input.
+Use the **LC3103 B1 STM A** assembly only. Confirm U6 is the
+STM32G0B1KET6N. Exclude the C1 variant with a different UART mapping.
+Disconnect Engineering A, EPS, solar, battery, Y24, Walter and payload.
+Verify fitted headers, pin 1 orientation and continuity with power removed.
+
+| B1 connection | Isolated fixture check |
+|---|---|
+| JP3, JP4, JP2 | Verify the actual JP3 feed against the approved single-supply diagram. Leave JP4 and JP2 open. Keep CAN B disconnected. Check for alternate feeds to STM B including R42, UART, SWD and stack wiring. Verify B stays unpowered. U3 shares CAN A and could invalidate ACK attribution. |
+| J9.4 PD2 RX, J9.5 PD3 TX | Connect isolated 3.3 V adapter TX to J9.4 and RX to J9.5. Check the reference path. Leave adapter power disconnected. Use 115200 8N1 and a separate Feather USB console with DTR asserted. |
+| J8.6 PA11 RXD, J8.7 PA12 TXD | Logic probes at U7 pins 4 and 1 respectively. Capture J8.7 for ACK and error attribution. Keep the CAN cable on the bus side of U7. |
+| U7 TCAN337, R49 | Verify the fitted part and pin 8 silent input. The B1 BOM fits R49 (0 Ω to ground) despite the schematic DNP mark. Resolve any mismatch before use. |
+| H1.1 CAN L, H1.3 CAN H, H2.29–32 reference | Verify U7.6 to L and U7.7 to H. Connect L to L and H to H over a short 120 Ω twisted pair with a common reference. No stack power connection. |
+| JP1 and R43 | Use one measured 120 Ω end here, or open JP1 and fit one external plug. Use Feather Term at the opposite end. Expect about 60 Ω across H/L unpowered. Keep the short analyzer tap unterminated and listen-only. |
+
+Start synchronized capture before power-up. Record source TXD and
+differential CAN with Feather GP16, GP18, both rails, reset stimulus and
+both consoles. Check idle TXD high and no drive or ACK at startup, reset
+or while waiting for input. Confirm the passive observer supplies no ACK.
 
 ## Run one shot
 
@@ -79,6 +111,13 @@ PA12 stays recessive as GPIO outside the shot. PB1 stays recessive.
 FDCAN is held in peripheral reset between shots. Each shot checks the
 clock, timing, normal mode and disabled auto-retransmission (DAR), then
 requires a quiet bus before connecting TX and submitting one request.
+
+SAFE requires both TX GPIO output modes, both pad inputs high and the
+FDCAN reset bit set. The source checks on entry, while idle, before
+issuing or using a code and after shutdown. A mismatch reasserts inhibition,
+invalidates the code and locks the source. The first `idle_fault` mask
+uses hex 01/02 for PA12 mode/low, 04/08 for PB1 mode/low and 10 for
+released reset. INHIBIT invalidates a shot even if TX completed.
 
 Enter one line at a time, LF or CRLF. Wait for output before typing again.
 UART loss or a malformed line invalidates the code. Additional input in
@@ -92,9 +131,12 @@ accidental reuse and provides no authentication.
 | `pulse <code>` | Submit 0x310 with ASCII BQ02 and a big-endian 32-bit shot count. The Feather filters this ID. Check physical ACK only. |
 | `discover <code> <boot>` | Submit node 1 discovery on 0x700 with an increasing 16-bit nonce and synthetic A origin (revision shifted left 12, slot zero). Use the Feather's current nonzero eight-digit lowercase hex boot ID. Accept only a matching 0x701 version, node, nonce and boot. |
 
-A code expires in 30 s. Wait at least 2 s after completion before getting
-another code. A new status replaces the previous code. Flush terminals
-after reset. Sequence exhaustion blocks further shots. After source reset,
+Wait at least 2 s after startup and after each shot before requesting a
+code. The high four hex digits match `source_boot`. The low four count
+issues within that boot. A code expires in 30 s and every completed line
+consumes it. Code and shot counters never wrap into reuse. Flush terminals
+after reset. Verify a replayed command from a previous boot is refused
+on the isolated fixture with no TXD activity. After source reset,
 restart the **isolated** Feather before more discovery because it retains
 the previous nonce across disarm. Establish a new boot and record it.
 No synthetic discovery may reach a real bus.
@@ -120,11 +162,21 @@ reset the Feather. Never infer reset silence from a quiet, unprobed bus.
   requires the selected TXBTO bit and clean completion. Confirm a dominant
   ACK slot separately with source TXD recessive. The passive observer
   must never supply the ACK.
-- NO_ACK requires cancellation with an ACK protocol error (LEC 3) and no
-  successful TX. The source itself may send an error flag on a missing ACK.
-  Distinguish it from Feather drive using TXD. Arbitration loss, other
-  errors and a pending or late completion are inconclusive. See
-  [ST RM0444, FDCAN DAR](https://www.st.com/resource/en/reference_manual/rm0444-stm32g0x1-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1194).
+- Require a quiet, clean start. NO_ACK requires the selected cancellation
+  bit alone, no successful TX or RX, PEA, ACK error (LEC 3) and exactly
+  `tx_ECR=00010008` (CEL 1, REC 0, TEC 8). Check this provisional
+  signature against physical captures. The source can send an error flag
+  on a missing ACK. Use TXD to distinguish it from Feather drive. Mixed
+  errors, missing counts, arbitration loss or late TX are inconclusive.
+- Preserve the entire report. `first_*` holds the first error sample when
+  `error_seen=1`. `tx_*` holds the TX boundary when `tx_sampled=1`.
+  Unprefixed IR/PSR/ECR show the last sample before reset. Reading PSR
+  sets LEC to 7 and reading ECR clears CEL. Expect final ECR 00000008
+  after a single ACK error. See [ST RM0444 §§36.4.12–13](https://www.st.com/resource/en/reference_manual/rm0444-stm32g0x1-advanced-armbased-32-bit-mcus-stmicroelectronics.pdf#page=1223).
+- Require an empty RX FIFO and no new-message flag through the first
+  observed TX completion. Preexisting traffic blocks setup or submission.
+  EARLY_RX locks a run when RX precedes or coincides with that boundary.
+  Even an exact nonce and boot match cannot resolve ambiguous ordering.
 - Discovery stays active to acknowledge the reply for up to 250 ms from
   submission. ACK_NO_REPLY records that the request succeeded without a
   validated response in that window. This is a fixture observation window,

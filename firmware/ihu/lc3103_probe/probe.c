@@ -27,15 +27,17 @@ static action command(probe *p, uint32_t now)
     p->code = 0; /* Every completed line consumes the previous interlock. */
     if (!strcmp(p->line, "safe")) return SHOW;
     if (!strcmp(p->line, "status")) {
-        if (!p->locked && !p->cooling && p->sequence < UINT16_MAX) {
-            p->issued = now;
-            /* Operator interlock, not authentication. */
-            p->code = now ^ (++p->serial * 0x9e3779b9u);
-            if (!p->code || p->code == code) p->code = code == 1 ? 2 : 1;
+        if (!p->locked && !p->cooling && p->boot && p->sequence < UINT16_MAX) {
+            if (p->serial == UINT16_MAX) p->locked = true;
+            else {
+                p->issued = now;
+                /* One code per boot and issue number. Never wrap either field. */
+                p->code = ((uint32_t)p->boot << 16) | ++p->serial;
+            }
         }
         return SHOW;
     }
-    if (!code || p->locked || p->cooling || p->sequence == UINT16_MAX) return REFUSED;
+    if (!code || (code >> 16) != p->boot || p->locked || p->cooling || p->sequence == UINT16_MAX) return REFUSED;
     char pulse[24], discover[24];
     snprintf(pulse, sizeof pulse, "pulse %08" PRIx32, code);
     snprintf(discover, sizeof discover, "discover %08" PRIx32 " ", code);

@@ -16,8 +16,14 @@
 static probe source;
 static uint32_t reset_flags;
 static FDCAN_HandleTypeDef can;
+typedef struct {
+    uint32_t ir, psr, ecr;
+} diagnostics;
+
 static struct {
-    uint32_t nbtp, cccr, requested, pending, sent, cancelled, ir, psr, ecr;
+    diagnostics first, tx, end;
+    bool fault_seen, tx_sampled;
+    uint32_t nbtp, cccr, requested, pending, sent, cancelled;
     uint32_t start, elapsed, tx_us, peer_boot;
     bool submitted, ack;
 } evidence;
@@ -37,6 +43,27 @@ static void silent(void)
     GPIOB->MODER = (GPIOB->MODER & ~(3u << 2)) | (1u << 2);
     RCC->APBRSTR1 |= RCC_APBRSTR1_FDCANRST;
     (void)RCC->APBRSTR1;
+}
+
+enum {
+    PA12_MODE = 1, PA12_LOW = 2, PB1_MODE = 4, PB1_LOW = 8, CAN_RELEASED = 16
+};
+static unsigned idle_fault;
+
+static bool idle_ok(void)
+{
+    unsigned fault = 0;
+    if (((GPIOA->MODER >> 24) & 3u) != 1) fault |= PA12_MODE;
+    if (!(GPIOA->IDR & (1u << 12))) fault |= PA12_LOW;
+    if (((GPIOB->MODER >> 2) & 3u) != 1) fault |= PB1_MODE;
+    if (!(GPIOB->IDR & (1u << 1))) fault |= PB1_LOW;
+    if (!(RCC->APBRSTR1 & RCC_APBRSTR1_FDCANRST)) fault |= CAN_RELEASED;
+    if (!fault) return true;
+    if (!idle_fault) idle_fault = fault;
+    silent();
+    source.locked = true;
+    source.code = 0;
+    return false;
 }
 
 void HardFault_Handler(void)
@@ -94,6 +121,11 @@ void source_init(void)
     while (IWDG->SR && now() - start < 20000u) {}
     IWDG->KR = 0xaaaau;
     source = (probe){.locked = !correct_board() || !clock_ok() || IWDG->SR};
+    if (idle_ok() && !source.locked) source.boot = reserve_boot();
+    if (!source.boot) source.locked = true;
+    source.last = now();
+    source.cooling = true;
+    idle_ok();
 }
 
 /* RM0444 §36. Normal Classical CAN, disabled automatic retransmission (DAR).
@@ -108,9 +140,26 @@ static bool profile_ok(void)
            FDCAN1->NBTP == timing && (FDCAN1->CCCR & mask) == FDCAN_CCCR_DAR;
 }
 
+/* PSR reads reset LEC. ECR reads clear CEL. Retain the first indication
+ * even if it appears during synchronization or a later sample is clean. */
+static diagnostics read_diagnostics(void)
+{
+    diagnostics d;
+    d.ir = FDCAN1->IR;
+    d.ecr = FDCAN1->ECR;
+    d.psr = FDCAN1->PSR;
+    uint32_t lec = d.psr & FDCAN_PSR_LEC;
+    if (!evidence.fault_seen && ((d.ir & (BAD_IR | FDCAN_IR_PEA)) || d.ecr ||
+        (d.psr & BAD_PSR) || (lec && lec != FDCAN_PSR_LEC))) {
+        evidence.first = d;
+        evidence.fault_seen = true;
+    }
+    return d;
+}
+
 static bool start(void)
 {
-    if (!correct_board() || !clock_ok()) return false;
+    if (!idle_ok() || !correct_board() || !clock_ok()) return false;
     RCC->APBRSTR1 &= ~RCC_APBRSTR1_FDCANRST;
     (void)RCC->APBRSTR1;
     can = (FDCAN_HandleTypeDef){.Instance = FDCAN1, .Init = {
@@ -134,10 +183,10 @@ static bool start(void)
     /* Leave TX disconnected while synchronizing. Require a quiet interval. */
     uint32_t quiet = now();
     do {
-        uint32_t psr = FDCAN1->PSR;
-        if (FDCAN1->IR || FDCAN1->TXBRP || RX_COUNT || (psr & BAD_PSR) ||
+        diagnostics d = read_diagnostics();
+        if (d.ir || evidence.fault_seen || FDCAN1->TXBRP || RX_COUNT ||
             (USART5->ISR & LINE_BUSY) || now() - began >= 2000u) return false;
-        if ((psr & FDCAN_PSR_ACT) != FDCAN_COM_STATE_IDLE) quiet = now();
+        if ((d.psr & FDCAN_PSR_ACT) != FDCAN_COM_STATE_IDLE) quiet = now();
     } while (now() - quiet < 100u);
     return profile_ok() && !FDCAN1->IR && !RX_COUNT && !FDCAN1->TXBRP &&
            !FDCAN1->TXBTO && !FDCAN1->TXBCF;
@@ -163,9 +212,7 @@ static void snapshot(void)
     evidence.pending = FDCAN1->TXBRP;
     evidence.sent = FDCAN1->TXBTO;
     evidence.cancelled = FDCAN1->TXBCF;
-    evidence.ir = FDCAN1->IR;
-    evidence.ecr = FDCAN1->ECR;
-    evidence.psr = FDCAN1->PSR; /* Reading resets the last error code. */
+    evidence.end = read_diagnostics();
     evidence.cccr = FDCAN1->CCCR;
     evidence.nbtp = FDCAN1->NBTP;
     evidence.elapsed = now() - evidence.start;
@@ -174,15 +221,31 @@ static void snapshot(void)
 typedef enum {
     SHOT_NONE, SHOT_ACK, SHOT_NO_ACK, SHOT_ACK_REPLY, SHOT_ACK_NO_REPLY,
     SHOT_SETUP, SHOT_UART, SHOT_SUBMIT, SHOT_TX_TIMEOUT, SHOT_INTERRUPTED,
-    SHOT_TX_FAULT, SHOT_TX_UNCONFIRMED, SHOT_UNEXPECTED_RX, SHOT_RX_FAULT, SHOT_BAD_REPLY
+    SHOT_TX_FAULT, SHOT_TX_UNCONFIRMED, SHOT_EARLY_RX, SHOT_RX_FAULT, SHOT_BAD_REPLY, SHOT_INHIBIT
 } outcome;
 
 static const char *const labels[] = {
     "NONE", "ACK", "NO_ACK", "ACK_REPLY", "ACK_NO_REPLY",
     "SETUP", "UART", "SUBMIT", "TX_TIMEOUT", "INTERRUPTED",
-    "TX_FAULT", "TX_UNCONFIRMED", "UNEXPECTED_RX", "RX_FAULT", "BAD_REPLY"
+    "TX_FAULT", "TX_UNCONFIRMED", "EARLY_RX", "RX_FAULT", "BAD_REPLY", "INHIBIT"
 };
 static outcome result;
+
+static bool received(void)
+{
+    return (FDCAN1->IR & FDCAN_IR_RF0N) || RX_COUNT;
+}
+
+/* Freshly reset, error-active controller. Exactly one ACK error adds
+ * eight transmit errors and one logged event, with no receive errors. */
+static bool isolated_ack_error(void)
+{
+    const uint32_t one = (1u << FDCAN_ECR_CEL_Pos) | (8u << FDCAN_ECR_TEC_Pos);
+    diagnostics tx = evidence.tx;
+    return !evidence.sent && evidence.cancelled == evidence.requested &&
+           (tx.ir & FDCAN_IR_PEA) && (tx.psr & FDCAN_PSR_LEC) == FDCAN_PROTOCOL_ERROR_ACK &&
+           tx.ecr == one;
+}
 
 static outcome attempt(void)
 {
@@ -202,23 +265,26 @@ static outcome attempt(void)
     evidence.requested = HAL_FDCAN_GetLatestTxFifoQRequestBuffer(&can);
     __DSB();
     while (FDCAN1->TXBRP) {
+        if (received()) return SHOT_EARLY_RX;
         if (now() - evidence.start >= TX_US) return SHOT_TX_TIMEOUT;
         if ((USART5->ISR & LINE_BUSY) || !profile_ok() || (FDCAN1->IR & BAD_IR))
             return SHOT_INTERRUPTED;
     }
     snapshot();
+    evidence.tx = evidence.end;
+    evidence.tx_sampled = true;
     evidence.tx_us = evidence.elapsed;
     if (evidence.tx_us >= TX_US) return SHOT_TX_TIMEOUT;
-    if (!profile_ok() || !evidence.requested || evidence.pending || (evidence.ir & BAD_IR) ||
-        (evidence.psr & BAD_PSR) || (USART5->ISR & LINE_BUSY)) return SHOT_TX_FAULT;
-    if (!evidence.sent && evidence.cancelled == evidence.requested &&
-        (evidence.ir & FDCAN_IR_PEA) && (evidence.psr & FDCAN_PSR_LEC) == FDCAN_PROTOCOL_ERROR_ACK &&
-        !RX_COUNT) return SHOT_NO_ACK;
-    if (evidence.sent != evidence.requested || evidence.cancelled ||
-        (evidence.ir & FDCAN_IR_PEA) || (evidence.ecr & (FDCAN_ECR_TEC | FDCAN_ECR_REC)))
+    if (!profile_ok() || !evidence.requested || evidence.pending || (evidence.tx.ir & BAD_IR) ||
+        (evidence.tx.psr & BAD_PSR) || (USART5->ISR & LINE_BUSY)) return SHOT_TX_FAULT;
+    /* A reply present on our first observation of completed TX has
+     * ambiguous ordering. Require a clean TX boundary before accepting RX. */
+    if (received()) return SHOT_EARLY_RX;
+    if (isolated_ack_error()) return SHOT_NO_ACK;
+    if (evidence.sent != evidence.requested || evidence.cancelled || evidence.fault_seen)
         return SHOT_TX_UNCONFIRMED;
     evidence.ack = true;
-    if (source.frame.id == PULSE_ID) return RX_COUNT ? SHOT_UNEXPECTED_RX : SHOT_ACK;
+    if (source.frame.id == PULSE_ID) return SHOT_ACK;
     /* Stay active to acknowledge the Feather's reply. No second submission. */
     for (;;) {
         if (!profile_ok() || (FDCAN1->IR & (BAD_IR | FDCAN_IR_PEA)) ||
@@ -236,13 +302,19 @@ static void shoot(void)
     memset(&evidence, 0, sizeof evidence);
     evidence.start = now();
     result = attempt();
-    /* Preserve the first TX error. PSR.LEC is destructive on read. */
-    if (!evidence.tx_us || evidence.ack) snapshot();
-    if (evidence.ack && result != SHOT_BAD_REPLY && result != SHOT_UNEXPECTED_RX &&
-        ((evidence.ir & (BAD_IR | FDCAN_IR_PEA)) || (evidence.psr & BAD_PSR) ||
-         (evidence.ecr & (FDCAN_ECR_TEC | FDCAN_ECR_REC)) || RX_COUNT ||
+    snapshot();
+    /* CEL and LEC were consumed by the TX sample. Only the original
+     * TEC may remain. Late errors or traffic invalidate a negative test. */
+    if (result == SHOT_NO_ACK &&
+        (evidence.end.ir != evidence.tx.ir || evidence.end.ecr != 8u ||
+         (evidence.end.psr & (BAD_PSR | FDCAN_PSR_LEC)) != FDCAN_PSR_LEC ||
+         evidence.pending || evidence.sent || evidence.cancelled != evidence.requested ||
+         received() || (USART5->ISR & LINE_BUSY) || !profile_ok())) result = SHOT_TX_UNCONFIRMED;
+    if (evidence.ack && result != SHOT_BAD_REPLY &&
+        (evidence.fault_seen || RX_COUNT || (result != SHOT_ACK_REPLY && received()) ||
          (USART5->ISR & LINE_BUSY) || !profile_ok())) result = SHOT_RX_FAULT;
     silent(); /* Detach TX before resetting even a stuck pending mailbox. */
+    if (!idle_ok()) result = SHOT_INHIBIT;
     source.last = now();
     if (result != SHOT_ACK && result != SHOT_ACK_REPLY &&
         result != SHOT_ACK_NO_REPLY && result != SHOT_NO_ACK) source.locked = true;
@@ -259,11 +331,12 @@ static void output(const char *s)
 static void report(void)
 {
     char line[320];
+    idle_ok();
     snprintf(line, sizeof line,
         "BQ02 LC3103 ONLY %s dirty=%u rev=%u uid_match=%u reset=%08" PRIx32
-        " %s code=%08" PRIx32 " seq=%u id=%03x last_result=%s\r\n",
+        " %s code=%08" PRIx32 " source_boot=%04x idle_fault=%02x seq=%u id=%03x last_result=%s\r\n",
         SOURCE_GIT, SOURCE_DIRTY, BQ02_REVISION, correct_board(), reset_flags,
-        source.locked ? "LOCKED" : "SAFE", source.code, source.sequence,
+        source.locked ? "LOCKED" : "SAFE", source.code, source.boot, idle_fault, source.sequence,
         source.frame.id, labels[result]);
     output(line);
     if (!result) return;
@@ -274,12 +347,20 @@ static void report(void)
         " IR=%08" PRIx32 " PSR=%08" PRIx32 " ECR=%08" PRIx32 "\r\n",
         evidence.submitted, evidence.ack, evidence.peer_boot, evidence.start,
         evidence.tx_us, evidence.elapsed, evidence.cccr, evidence.nbtp, evidence.requested,
-        evidence.pending, evidence.sent, evidence.cancelled, evidence.ir, evidence.psr, evidence.ecr);
+        evidence.pending, evidence.sent, evidence.cancelled,
+        evidence.end.ir, evidence.end.psr, evidence.end.ecr);
+    output(line);
+    snprintf(line, sizeof line,
+        "tx_sampled=%u tx_IR=%08" PRIx32 " tx_PSR=%08" PRIx32 " tx_ECR=%08" PRIx32
+        " error_seen=%u first_IR=%08" PRIx32 " first_PSR=%08" PRIx32 " first_ECR=%08" PRIx32 "\r\n",
+        evidence.tx_sampled, evidence.tx.ir, evidence.tx.psr, evidence.tx.ecr,
+        evidence.fault_seen, evidence.first.ir, evidence.first.psr, evidence.first.ecr);
     output(line);
 }
 
 void source_poll(void)
 {
+    idle_ok();
     expire(&source, now());
     uint32_t status = USART5->ISR;
     if (!(status & LINE_BUSY)) return;
@@ -289,6 +370,7 @@ void source_poll(void)
         USART5->ICR = errors;
         c = -1;
     }
+    if (c == '\n') idle_ok();
     action a = feed(&source, c, now());
     if (a == MORE) return;
     if (a == SHOOT) shoot();

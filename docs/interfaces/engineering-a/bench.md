@@ -68,12 +68,20 @@ Use isolated, bounded single-shot probes without automatic retries.
 Check the ACK slot independently of any application response.
 
 The [LC3103 single-shot source](../../../firmware/ihu/lc3103_probe/README.md)
-is a candidate for this isolated stage. Verify STM B isolated. Use `pulse`
+is a candidate for this isolated stage. Verify B1 wiring, STM B isolation,
+the separately commissioned source boot page and the source's two-second
+startup guard. Record the changed source boot ID and refusal of the prior
+command after cold and watchdog resets. Require SAFE and `idle_fault=00`
+with recessive TXD before each shot. Use `pulse`
 on 0x310 for reset checks. Require no ACK from the Feather during reset
 or SAFE and a measured ACK in both active modes. Use one `discover` on
 0x700 per separate armed case. Expect ACK alone in ACK_ONLY and a matching
 0x701 with the current Feather boot in EPS_READ_ONLY. Save source TXD to
 distinguish its own missing-ACK error flag from activity by the Feather.
+Require a clean TX boundary before the reply. Preserve first, TX and final
+register samples. Reject mixed error counters, ambiguous ordering or any
+lockout. Verify the [NO_ACK signature](../../../firmware/ihu/lc3103_probe/README.md#interpret-the-evidence)
+and physical ACK slot independently.
 
 | Case | Evidence required before attaching A |
 |---|---|

@@ -21,7 +21,7 @@ static void prepare(probe *p, const char *name, char out[32], uint32_t now)
 static void interlocks(void)
 {
     char cmd[32];
-    probe p = {0};
+    probe p = {.boot = 0x101};
     assert(line(&p, "pulse 00000000", 0) == REFUSED);
     const char *bad[] = {"pulse", "discover", "send 6a0", "eps", "safe ", "status\rX",
                          "0123456789012345678901234567890123456789", "pulse 00000000"};
@@ -66,9 +66,28 @@ static void interlocks(void)
     assert(line(&p, "status", 3000001) == SHOW && !p.code);
 }
 
+static void boot_guard(void)
+{
+    char old[32], fresh[32];
+    uint32_t t = UINT32_MAX - 1000;
+    probe p = {.boot = 0x101, .last = t, .cooling = true};
+    assert(line(&p, "status", t + GAP_US - 1) == SHOW && !p.code);
+    prepare(&p, "pulse", old, t + GAP_US);
+    assert(line(&p, old, t + GAP_US) == SHOOT);
+    probe next = {.boot = 0x102, .last = t, .cooling = true};
+    prepare(&next, "pulse", fresh, t + GAP_US);
+    assert(strcmp(fresh, old) && line(&next, old, t + GAP_US) == REFUSED);
+    assert(!next.sequence && !next.code);
+    next.serial = UINT16_MAX - 1;
+    prepare(&next, "pulse", fresh, 5000000);
+    assert(line(&next, "status", 5000001) == SHOW && next.locked && !next.code);
+    probe missing = {0};
+    assert(line(&missing, "status", 5000000) == SHOW && !missing.code);
+}
+
 static void peer_modes(void)
 {
-    probe p = {0};
+    probe p = {.boot = 0x101};
     bq_peer peer = {.boot = 42};
     char cmd[32];
     cf_frame f;
@@ -115,6 +134,7 @@ static void peer_modes(void)
 int main(void)
 {
     interlocks();
+    boot_guard();
     peer_modes();
     puts("PASS source controls and Feather discovery");
 }

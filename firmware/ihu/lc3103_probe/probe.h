@@ -15,11 +15,12 @@ typedef struct {
     char line[32];
     unsigned used;
     bool discard, cr, cooling, locked;
-    uint32_t code, issued, last, serial, expected_boot;
-    uint16_t sequence;
+    uint32_t code, issued, last, expected_boot;
+    uint16_t boot, serial, sequence;
     cf_frame frame;
 } probe;
 
 void expire(probe *p, uint32_t now);
 action feed(probe *p, int c, uint32_t now);
 bool valid_reply(const probe *p, const cf_frame *reply);
+uint16_t reserve_boot(void);

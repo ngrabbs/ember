@@ -30,7 +30,8 @@ include(FetchContent)
 set(board "${CMAKE_CURRENT_SOURCE_DIR}/../stm32")
 include("${board}/dependencies.cmake")
 set(image lc3103-probe)
-add_executable(${image} main.c probe.c
+add_executable(${image} main.c probe.c boot.c
+    "${ihu_hal_g0_SOURCE_DIR}/Src/stm32g0xx_hal_flash.c"
     "${ihu_hal_g0_SOURCE_DIR}/Src/stm32g0xx_hal_fdcan.c"
     "${ihu_cmsis_g0_SOURCE_DIR}/Source/Templates/system_stm32g0xx.c"
     "${ihu_cmsis_g0_SOURCE_DIR}/Source/Templates/gcc/startup_stm32g0b1xx.s")
@@ -39,13 +40,13 @@ target_include_directories(${image} PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}" "${board}" ../../comms_transport
     "${ihu_hal_g0_SOURCE_DIR}/Inc" "${ihu_cmsis_g0_SOURCE_DIR}/Include"
     "${ihu_cmsis_core_SOURCE_DIR}/CMSIS/Core/Include")
-target_compile_definitions(${image} PRIVATE STM32G0B1xx BQ02_REVISION=${BQ02_REVISION}u)
+target_compile_definitions(${image} PRIVATE STM32G0B1xx LC3103_PROBE BQ02_REVISION=${BQ02_REVISION}u)
 set(cpu -mcpu=cortex-m0plus -mthumb -mfloat-abi=soft)
 target_compile_options(${image} PRIVATE ${cpu} -Os -Wall -Wextra -Werror -g3
     -ffunction-sections -fdata-sections)
 target_link_options(${image} PRIVATE ${cpu} -nostartfiles --specs=nano.specs --specs=nosys.specs
-    "-T${board}/stm32g0b1.ld" -Wl,--gc-sections "-Wl,-Map=${image}.elf.map")
-set_property(TARGET ${image} APPEND PROPERTY LINK_DEPENDS "${board}/stm32g0b1.ld")
+    "-T${board}/stm32g0b1.ld" "-T${CMAKE_CURRENT_SOURCE_DIR}/probe.ld" -Wl,--gc-sections "-Wl,-Map=${image}.elf.map")
+set_property(TARGET ${image} APPEND PROPERTY LINK_DEPENDS "${board}/stm32g0b1.ld" "${CMAKE_CURRENT_SOURCE_DIR}/probe.ld")
 add_custom_command(TARGET ${image} POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${image}> ${image}.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${image}>)

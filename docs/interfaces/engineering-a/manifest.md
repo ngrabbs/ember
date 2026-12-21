@@ -16,7 +16,7 @@ here. Preserve the original manifest when changing any configuration.
 | Endpoint | Required configuration to identify | As run, hash and evidence link |
 |---|---|---|
 | IHU A and B | Engineering A board revision and serials, shared application SHA-256, option flags, distinct assignment readbacks, boot IDs, reset causes, JP1–JP4 | |
-| BQ-02 isolated source | LC3103 STM A ID and UID evidence, STM B isolation, backup, ELF/bin hashes, revision, reset flags, terminal logs, timing and DAR readback, each shot ID, nonce, registers, TXD and ACK captures, termination and removal before primary run | |
+| BQ-02 isolated source | LC3103 B1 STM A ID and UID evidence, STM B isolation, R49 and jumper checks, backup, ELF/bin hashes, revision, source boot page approval and series, slot and reset flags, restart guard and replay checks, idle_fault, terminal logs, timing and DAR readback, shot ID and nonce, first/TX/final registers, J8.7 TXD, ACK and reply ordering captures, termination and removal before primary run | |
 | BQ-02 CAN peer | Dedicated Feather ID, original image, oscillator, firmware version and UF2 SHA-256, A revision, each boot, mode changes, CNF readback, fault and counter deltas, Term link, USB isolation, cold/watchdog/processor-only GP16/GP18 and ACK traces, first fault registers, prior fixture evidence | |
 | EPS | Model or approved native read-only build, SHA-256, Rev B assembly, R13, PB9, TP9, PB15, TP11, sensor calibration, R44 return diagram, source mode, limits and RBF state | |
 | Radio | Y24 as fitted, Pico, receive-only UF2 hash, D04 primary/revision, CNF bytes, R5/JP1, JP2, J9 termination and measurement floor | |
