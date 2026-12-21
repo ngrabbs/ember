@@ -58,13 +58,34 @@ and its wiring and command tables after fixture approval. Keep the real
 EPS, Y24 and carrier disconnected. Do not run legacy Feather commands.
 The Python model alone cannot acknowledge electrical frames.
 
+### Fixture reset checks
+
 Before attaching A, qualify SAFE, ACK_ONLY and EPS_READ_ONLY with an
-independent CAN source on an isolated fixture. Check cold reset, USB
-loss and restart, termination, clock, actual sample configuration, ACK
-behavior and absence of unsolicited frames. Remove the source and restore
-the two-end termination for BQ-02. Repeat the unpowered checks after any
-wiring change. The Feather is the only other active controller during
-BQ-02. Keep the separate analyzer passive.
+independent approved CAN source and a passive analyzer on the isolated
+fixture. Verify end termination, clock and actual sample configuration.
+Record GP16, GP18, both supply rails, CAN A and the USB console together.
+Use isolated, bounded single-shot probes without automatic retries.
+Check the ACK slot independently of any application response.
+
+| Case | Evidence required before attaching A |
+|---|---|
+| Cold power-up | Start the capture before either rail rises. Require no ACK, dominant error flags or unsolicited frames through startup and SAFE. Verify STBY high and RESET low after firmware starts. |
+| Watchdog reset | From each active mode, use a reviewed watchdog test setup. Keep the MCP powered. Capture loss of CPU control through restart, the watchdog indication, new boot and SAFE. Record any instrumented image separately. |
+| Processor-only reset | From each active mode, reset just the RP2040 while the MCP remains powered. Capture the entire reset interval, including before firmware runs. Check whether the old controller continues to ACK. |
+| USB loss and restart | Verify loss of DTR disarms the powered fixture. Confirm reconnection cannot reuse an arm code, resume pending frames or restore a session. |
+
+For both reset cases require silence from reset through a new explicit arm,
+including no ACK or error flags. A new boot requires fresh discovery,
+HELLO and identity. Board pulls can leave the MCP active while the CPU is
+in reset. If silence is absent or unverified, keep the fixture off A and
+review an independent hardware inhibit. A software status line cannot
+close this check. Do not inject reset faults on the stack.
+
+### Primary run
+
+Remove the independent source and restore the two-end termination.
+Repeat the unpowered checks after any wiring change. The Feather is the
+only other active controller during BQ-02. Keep the analyzer passive.
 
 Capture A TXD at J8.7, CAN A, isolated UART (115200 8N1), Feather USB
 and supply traces from before cold reset. Use only `status` and
@@ -81,11 +102,15 @@ only ACK peer. Never remove a powered cable to inject a fault.
 | BQ-02.3 | With A idle, return the Feather to SAFE and arm EPS_READ_ONLY. Reprobe. Confirm node 1, echoed nonce and nonzero fixture boot in 701. |
 | BQ-02.4 | Check 6A0/6A1 HELLO and 32-byte firmware identity in successive slots. Compare the build, origin, request and both boots against the recorded configuration. |
 | BQ-02.5 | Require 1 Hz A0/A1, 7 + 30 frames, correct 96-byte synthetic body, independent U7/U6 counters, PB15 low, no A2/A3. Check pacing and release through validated completion under 250 ms with [time-correlated evidence](trace.md). If unavailable leave that bound open. |
-| BQ-02.6 | Fresh run. Set `omit-hello` before the first probe. Keep CAN ACK active. Verify one missing HELLO reply, timeout, no autonomous retry and no health until explicit reprobe, HELLO and identity. Verify a new valid report. |
+| BQ-02.6 | Fresh run. Set `omit-hello` before the first probe. Keep CAN ACK active. Verify one missing HELLO reply, timeout, no autonomous retry and no health until explicit reprobe, HELLO and identity. Verify a new valid report. Separately simulate a sent HELLO reply lost at A and repeat across the old session expiry. |
 | BQ-02.7 | Exercise changed boot in simulation first. Physical reset during polling can remove the only ACK source. Defer that case until an approved reset and ACK continuity method exists. Verify loss of freshness, no reuse of old data, new discovery, identity and fresh health. If A latches silent follow D04 recovery. |
 | BQ-02.8 | Fresh fault-free run. Start with 600 consecutive polls, then repeat for 3,600 (provisional). Require no errors, unexpected messages, omissions, overruns or late replies. Save UART, USB, TXD, CAN and supply evidence and counter deltas. |
 
-Record intentional timeouts separately. Apply the
+Record intentional timeouts separately. In simulation suppress two
+consecutive health requests and verify the third scheduled poll completes
+without rediscovery. Exercise error flags, stuck pins and late TX in the
+register model. Retain the first fault snapshot before resetting counters.
+Apply the
 [D08 recovery rules](../../../firmware/ihu/engineering_a/eps_health.md#exercise-the-integration)
 for a repeated boot with prior history. No simulated value or result
 qualifies the native EPS or authorizes switching or RF.

@@ -44,10 +44,18 @@ void bq_expire(bq_peer *s, uint32_t now)
             ++s->expired;
         }
     }
-    if (now - s->probed >= EPS_STALE_MS) s->allow_hello = false;
-    if (s->phase && now - s->renewed >= EPS_STALE_MS) {
-        if (s->length || s->discovery) bq_stop(s, DEADLINE);
-        else forget(s);
+    if (now - s->probed >= BQ_HELLO_MS) s->allow_hello = false;
+    /* An admitted reply already has its own deadline. A fresh discovery
+     * permits HELLO even if the old session expires during reassembly.
+     * It cannot extend identity, health or the old duplicate cache. */
+    if (s->length || s->discovery) return;
+    if (s->phase >= GREETED && now - s->renewed >= BQ_SESSION_MS) {
+        s->cached = false;
+        s->phase = PROBED;
+    }
+    if (s->phase == PROBED && !s->allow_hello) {
+        s->phase = IDLE;
+        s->reader.active = false;
     }
 }
 
@@ -123,10 +131,15 @@ static void respond(bq_peer *s, const ul_packet *p, uint32_t now)
         out.size = 1;
         out.payload[0] = p->type == BQ_QUERY ? UL_ERR_REQUEST : UL_ERR_TYPE;
     }
-    s->length = ul_encode(&out, s->wire);
     s->reply_type = out.type;
-    s->last = *p;
-    s->cached = false;
+    if (out.type == UL_ERROR) {
+        /* A rejection must not replace the previous accepted exchange. */
+        s->length = ul_encode(&out, s->error_wire);
+    } else {
+        s->length = ul_encode(&out, s->wire);
+        s->last = *p;
+        s->cached = false;
+    }
 }
 
 void bq_receive(bq_peer *s, const cf_frame *f, uint32_t now)
@@ -164,6 +177,7 @@ void bq_receive(bq_peer *s, const cf_frame *f, uint32_t now)
             ++s->rejected;
             return;
         }
+        s->reply_type = 0; /* Reuse the accepted wire image, no state change. */
         s->length = s->saved;
     } else {
         respond(s, &p, now);
@@ -180,9 +194,11 @@ bool bq_next(bq_peer *s, cf_frame *f, uint32_t now)
     bq_expire(s, now);
     if (s->mode != EPS_READ_ONLY || s->pending || s->pacing) return false;
     if (s->discovery) *f = s->inventory;
-    else if (!s->length || !cf_fragment(s->wire, s->length, DR_EPS_REPLY_ID,
-                                       (uint16_t)s->last.request, s->index, f))
-        return false;
+    else {
+        const uint8_t *wire = s->reply_type == UL_ERROR ? s->error_wire : s->wire;
+        if (!s->length || !cf_fragment(wire, s->length, DR_EPS_REPLY_ID,
+                                      s->reader.token, s->index, f)) return false;
+    }
     s->pending = true;
     return true;
 }
@@ -200,24 +216,21 @@ void bq_sent(bq_peer *s, uint32_t now, bool success)
     s->last_sent = now;
     if (s->discovery) {
         s->discovery = false;
-        s->probed = s->start;
+        s->probed = now;
         s->allow_hello = true;
-        if (s->phase < GREETED) {
-            s->phase = PROBED;
-            s->renewed = s->start;
-        }
+        if (s->phase == IDLE) s->phase = PROBED;
         return;
     }
     if (++s->index * CF_CHUNK < s->length) return;
-    s->saved = s->length;
+    if (s->reply_type != UL_ERROR) s->saved = s->length;
     s->length = 0;
     if (s->duplicate) {
         ++s->repeats;
         return;
     }
+    if (s->reply_type == UL_ERROR) return;
     s->cached = true;
     s->request = s->last.request;
-    if (s->reply_type == UL_ERROR) return;
     s->renewed = s->start;
     if (s->reply_type == UL_HELLO_ACK) s->phase = GREETED;
     if (s->reply_type == UL_FIRMWARE_INFO_ACK) s->phase = IDENTIFIED;

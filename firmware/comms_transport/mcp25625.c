@@ -4,6 +4,7 @@
 #define CS 19
 #define RESET 18
 #define STANDBY 16
+#define TX_LIMIT_MS 50u
 static void select(void) {gpio_put(CS,0);}
 static void release(void) {gpio_put(CS,1);}
 uint8_t mcp_register(uint8_t reg) {
@@ -33,9 +34,13 @@ bool mcp_mode(mcp_state *s,uint8_t mode) {
     }
     s->ready=false;return false;
 }
+uint8_t mcp_pin_levels(void) {
+    return (gpio_get(STANDBY)?MCP_STBY_HIGH:0) | (gpio_get(RESET)?MCP_RESET_HIGH:0);
+}
 void mcp_hold_reset(void) {
     gpio_put(STANDBY,1);gpio_set_dir(STANDBY,GPIO_OUT);gpio_set_function(STANDBY,GPIO_FUNC_SIO);
     gpio_put(RESET,0);gpio_set_dir(RESET,GPIO_OUT);gpio_set_function(RESET,GPIO_FUNC_SIO);
+    sleep_us(2);
 }
 bool mcp_standby(bool high) {
     gpio_put(STANDBY,high);
@@ -60,6 +65,7 @@ static bool filtered(const mcp_profile *p) {
 static bool init(mcp_state *s,const mcp_profile *p) {
     memset(s,0,sizeof(*s));
     gpio_init(CS);gpio_put(CS,1);gpio_set_dir(CS,GPIO_OUT);
+    s->strict_tx=p!=NULL;
     if(p)mcp_hold_reset();
     else {gpio_init(STANDBY);gpio_put(STANDBY,0);gpio_set_dir(STANDBY,GPIO_OUT);}
     gpio_init(17);gpio_put(17,1);gpio_set_dir(17,GPIO_OUT); // TX0 RTS inactive.
@@ -92,9 +98,16 @@ void mcp_poll_tx(mcp_state *s,uint32_t now) {
     if(!s->pending)return;
     uint8_t ctrl=mcp_register(0x30);
     if(!(ctrl&8)) {
-        if(ctrl&0x70)++s->tx_fail;else if(mcp_register(0x2c)&4)++s->tx_ok;else ++s->tx_fail;
+        bool success=!(ctrl&0x70) && (mcp_register(0x2c)&4);
+        // No hardware timestamp. The filtered fixture requires proof of TX
+        // within 50 ms, even when TXREQ was already clear on the first poll.
+        if(s->strict_tx && (uint32_t)(to_ms_since_boot(get_absolute_time())-s->sent_at)>=TX_LIMIT_MS) {
+            ++s->tx_timeout;
+            ++s->tx_late; // subset of timeouts, never count as a success
+        } else if(success)++s->tx_ok;
+        else ++s->tx_fail;
         modify(0x2c,4,0);s->pending=false;
-    } else if((uint32_t)(now-s->sent_at)>=50) {
+    } else if((uint32_t)(now-s->sent_at)>=TX_LIMIT_MS) {
         modify(0x0f,0x10,0x10);modify(0x30,8,0);modify(0x0f,0x10,0);
         s->pending=false;++s->tx_timeout;
     }
@@ -110,7 +123,7 @@ bool mcp_send(mcp_state *s,const cf_frame *f) {
 }
 bool mcp_receive(mcp_state *s,cf_frame *f) {
     uint8_t errors=mcp_register(0x2d);
-    if(errors&0xc0) {++s->rx_overflow;modify(0x2d,0xc0,0);}
+    if(errors&0xc0) {s->overflow_flags=errors;++s->rx_overflow;modify(0x2d,0xc0,0);}
     uint8_t flags=mcp_register(0x2c);unsigned which;
     if(flags&1)which=0;else if(flags&2)which=1;else return false;
     uint8_t reg=which?0x71:0x61,cmd[2]={0x03,reg},buf[13];

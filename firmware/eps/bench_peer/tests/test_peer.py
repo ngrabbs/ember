@@ -136,6 +136,50 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(self.exchange(0xa0, 65542, 1300, BOOT).payload, health(2, 1312))
         self.assertEqual(self.c.reports(), 2)
 
+    def test_rejection_preserves_accepted_history(self):
+        self.session()
+        original = self.exchange(0xa0, 3, 1000, BOOT)
+        for i, (kind, body, reason) in enumerate(((0xa0, bytes(4), 3), (0xa2, BOOT+bytes(4), 2))):
+            rejected = self.exchange(kind, 1000000+i, 1500+200*i, body)
+            self.assertEqual((rejected.kind, rejected.payload), (0x7f, bytes([reason])))
+            self.assertEqual(self.exchange(0xa0, 3, 1600+200*i, BOOT), original)
+        self.assertEqual(self.exchange(0xa0, 4, 2000, BOOT).payload, health(2, 2012))
+        self.assertTrue(self.probe(2750, nonce=2))
+        self.assertEqual(self.exchange(1, 5, 3000).kind, 2)
+
+    def test_discovery_does_not_revive_stale_health_session(self):
+        self.session()
+        self.assertEqual(self.exchange(0xa0, 3, 1000, BOOT).kind, 0xa1)
+        self.assertTrue(self.probe(4150, nonce=2))
+        # The old session expires at 4250. Discovery alone grants no health.
+        self.assertIsNone(self.exchange(0xa0, 4, 4250, BOOT))
+        self.assertIsNone(self.exchange(0xa0, 3, 4300, BOOT))
+        self.assertEqual(self.exchange(1, 5, 4400).kind, 2)
+        self.assertEqual(self.exchange(0x18, 6, 4600).kind, 0x19)
+        self.assertEqual(self.exchange(0xa0, 7, 4800, BOOT).payload, health(2, 4812))
+
+    def test_discovery_and_hello_survive_old_expiry(self):
+        self.session()
+        # Identity started at 200. Cross its expiry with an in-flight
+        # discovery reply, then cross another expiry during HELLO.
+        q = struct.pack('>BBHI', 1, 1, 2, A)
+        self.c.receive(0x700, q, 8, 3449)
+        self.assertEqual(self.next(3449), (0x701, q[:4]+BOOT))
+        self.c.sent(3451, 1)
+        self.assertEqual(self.exchange(1, 3, 3700).kind, 2)
+        self.assertTrue(self.probe(6750, nonce=3))
+        self.assertEqual(self.exchange(1, 4, 6945).kind, 2)
+        self.assertFalse(self.c.stopped())
+
+    def test_rejected_and_repeated_requests_do_not_renew(self):
+        self.session()
+        p = self.exchange(0xa0, 3, 1000, BOOT)
+        self.assertEqual(self.exchange(0xa0, 3, 3100, BOOT), p)
+        self.assertEqual(self.exchange(0xa0, 4, 4000, bytes(4)).kind, 0x7f)
+        self.assertIsNone(self.exchange(0xa0, 5, 4250, BOOT))
+        self.assertTrue(self.probe(4500, nonce=2))
+        self.assertIsNone(self.exchange(1, 6, 7500))  # HELLO window closed
+
     def test_malformed_and_partial(self):
         self.session()
         pkt = Packet(0xa0, A, A, 3, BOOT)
@@ -195,10 +239,11 @@ class FixtureTests(unittest.TestCase):
     def test_expiry_and_timer_wrap(self):
         self.session(0xffffff00)
         self.assertEqual(self.exchange(0xa0, 3, 100, BOOT).kind, 0xa1)
-        self.assertIsNone(self.exchange(0xa0, 4, 3100, BOOT))
-        self.assertTrue(self.probe(3200, nonce=2))
-        self.assertIsNone(self.exchange(0xa0, 5, 3300, BOOT))
-        self.assertEqual(self.exchange(1, 6, 3400).kind, 2)
+        self.assertEqual(self.exchange(0xa0, 4, 3100, BOOT).kind, 0xa1)
+        self.assertIsNone(self.exchange(0xa0, 5, 6350, BOOT))
+        self.assertTrue(self.probe(6500, nonce=2))
+        self.assertIsNone(self.exchange(0xa0, 6, 6600, BOOT))
+        self.assertEqual(self.exchange(1, 7, 6700).kind, 2)
 
 
 if __name__ == '__main__':

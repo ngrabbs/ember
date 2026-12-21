@@ -6,8 +6,8 @@
 
 /* Host-only SPI/register model. Simulated timing and ACK, no peripheral I/O. */
 extern uint32_t tick;
-extern uint8_t regs[128], cursor, stuck;
-extern bool pins[32], connected;
+extern uint8_t regs[128], cursor, stuck, stuck_pin, overflow_after_check;
+extern bool pins[32], connected, mock_watchdog;
 extern const char *input;
 enum { GPIO_OUT, GPIO_IN, GPIO_FUNC_SPI, GPIO_FUNC_SIO, SPI_CPOL_0, SPI_CPHA_0,
        SPI_MSB_FIRST, spi1 };
@@ -16,11 +16,12 @@ enum { GPIO_OUT, GPIO_IN, GPIO_FUNC_SPI, GPIO_FUNC_SIO, SPI_CPOL_0, SPI_CPHA_0,
 #define gpio_set_function(n,f) ((void)0)
 #define gpio_pull_up(n) ((void)0)
 #define gpio_put(n,v) (pins[n]=(v))
-#define gpio_get(n) pins[n]
+#define gpio_get(n) (pins[n] ^ (stuck_pin == (n)))
 #define spi_init(...) ((void)0)
 #define spi_set_format(...) ((void)0)
 #define stdio_init_all() ((void)0)
 #define tight_loop_contents() ((void)0)
+#define watchdog_caused_reboot() mock_watchdog
 #define watchdog_enable(...) ((void)0)
 #define watchdog_update() ((void)0)
 #define sleep_ms(n) ((void)0)
@@ -60,4 +61,8 @@ static inline void spi_read_blocking(int bus, int fill, uint8_t *out, size_t n)
     assert(bus == spi1 && !fill && !pins[19]);
     memcpy(out, regs + cursor, n);
     if (stuck && cursor == stuck) out[0] ^= 1;
+    if (cursor == 0x2d && overflow_after_check) {
+        regs[0x2d] = overflow_after_check;
+        overflow_after_check = 0;
+    }
 }

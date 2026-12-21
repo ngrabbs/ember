@@ -10,9 +10,12 @@
 #endif
 
 enum { BQ_QUERY = 0xa0, BQ_REPORT = 0xa1, BQ_LIMIT_MS = 250, BQ_PACE_MS = 2 };
+/* Allow D12's third 1 Hz poll its full response budget. D08 sample ages
+ * are evaluated independently by the primary. */
+enum { BQ_HELLO_MS = 3000, BQ_SESSION_MS = 3 * 1000 + BQ_LIMIT_MS };
 typedef enum { SAFE, ACK_ONLY, EPS_READ_ONLY } bq_mode;
 typedef enum { IDLE, PROBED, GREETED, IDENTIFIED } bq_phase;
-typedef enum { NO_FAULT, SETUP, CONTROLLER, OVERFLOW, TX_FAILED, DEADLINE, USB_LOST } bq_fault;
+typedef enum { NO_FAULT, SETUP, CONTROLLER, OVERFLOW, TX_FAILED, DEADLINE, USB_LOST, PINS } bq_fault;
 
 typedef struct {
     uint32_t boot, origin, request, renewed, probed, start, last_sent;
@@ -25,6 +28,8 @@ typedef struct {
     cf_frame inventory;
     ul_packet last;
     uint8_t wire[UL_WIRE_MAX], reply_type;
+    /* Header, one error byte, CRC, COBS code and delimiter. */
+    uint8_t error_wire[UL_HEADER + 1 + 4];
     size_t length, saved;
     unsigned index;
     uint32_t rejected, omitted, reports, repeats, expired, failures;

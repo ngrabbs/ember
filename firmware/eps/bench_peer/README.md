@@ -37,7 +37,8 @@ source SHA, version, flags, board and UF2 hash. The standard
 [full runner](../../../docs/interfaces/engineering-a/README.md#reproduce-the-software-checks)
 includes these tests. Its BQ-02 test links the Feather application, shared
 driver, simulated SPI registers and real IHU scheduler for 3,600 health
-polls, HELLO loss and restart. The separate multi-peer soak uses the
+polls, two missed requests, restart, omitted HELLO and successful peer TX
+with a lost HELLO reply at the IHU. The separate multi-peer soak uses the
 Python EPS model. Neither run models physical ACK or propagation delay.
 
 ## Interconnect for review
@@ -77,22 +78,44 @@ reuse against the run log and stop on collision. Zero blocks arming.
 | `omit-hello` | In idle EPS_READ_ONLY before discovery, consume the next valid HELLO once without replying. Check `omit=1` before probing and the increment of `omitted` afterwards. |
 | `safe` | Assert standby and controller reset, drop queued work, invalidate the code and discard the session. Use before changing modes. |
 
-Expect GP16 high and GP18 low in SAFE. Verify reset behavior, ACK absence
-and pins on the actual Feather, including before the application starts.
+The firmware reads back GP16 (STBY) and GP18 (active-low RESET) while
+idle, during arming and in both active modes. Expect 1/0 in SAFE and 0/1
+when active. A mismatch invalidates the arm code, requests standby and
+reset, and drops pending work. Treat `SAFE_UNVERIFIED` or a pin fault as
+an abort. A pad reading cannot prove that the CAN controller is silent.
+Follow the [isolated reset tests](../../../docs/interfaces/engineering-a/bench.md#fixture-reset-checks)
+before connecting A. On the [Adafruit design](https://github.com/adafruit/Adafruit-RP2040-CAN-Bus-Feather-PCB/blob/main/Adafruit%20RP2040%20CAN%20Bus%20Feather.sch),
+R18 pulls STBY low and R17 pulls RESET high. An RP2040-only reset can
+leave a separately running MCP25625 active until firmware takes control.
+
 Both active modes use normal one-shot Classical CAN. Verify a 16 MHz
 oscillator and readback `CNF=40/ae/81` (500 kbit/s, 87.5%, SJW 2).
 Normal controllers can ACK even frames discarded by acceptance filters
 and signal errors. A listen-only analyzer cannot supply ACK. See the
 [MCP25625 operating modes](https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/MCP25625-CAN-Controller-Data-Sheet-20005282C.pdf#page=7).
 
-A USB disconnect observed by the firmware, mode or timing mismatch,
-controller warning, overflow, malformed hardware frame, TX failure or
-reply deadline fault returns the fixture to SAFE. The watchdog resets a
-stalled application. Preserve the first fault and counter readings before
-rearming. CAN counters reset on arm. Protocol totals persist until reboot.
-Check the independent analyzer since USB output is best effort. Abort on
-unexpected traffic or missing evidence. Never use a disconnect as the
-normal way to stop polling.
+## Fault evidence
+
+USB loss detected by the firmware, mode or timing mismatch, message
+error, controller warning, overflow, malformed hardware frame, failed TX
+or missed deadline disarms the fixture. Preserve the first fault, status
+and synchronized trace before any rearm. Check the independent analyzer
+since USB output is best effort. Stop on unexpected traffic or missing
+evidence. Never disconnect the peer to stop polling.
+
+- `fault_pins` records the mismatch in hex (bit 0 STBY, bit 1 RESET).
+  `watchdog_reset` reports the SDK reset indication on entry. Retain
+  pre-reset evidence externally.
+- Read `CANINTF`, `EFLG`, TEC and REC together. MERRF or ERRIF can trip the
+  firmware even with EFLG zero. One observation counts once in
+  `bus_errors`, including simultaneous flags. `overflow` counts affected
+  observations, even if both RX buffers overflowed.
+- Require observed completion of **each frame before 50 ms**. If TXREQ
+  is already clear at a late check, the actual completion time is unknown.
+  `late` is included in `timeout`. Neither late nor pending timeouts advance
+  session or sample state. Do not sum these overlapping counts.
+- Driver counters reset on arm. Protocol totals and `bus_errors` persist
+  until reboot.
 
 ## Wire contract
 
@@ -110,7 +133,15 @@ normal way to stop polling.
   after TX completion. Use a strict 250 ms local budget from the first
   received request fragment. Verify the IHU's release-to-validation
   budget separately. Exact repeats return cached bytes without resampling
-  or refreshing the session. Require rediscovery after 3 s of inactivity.
+  or refreshing the session. Rejections use their own reply buffer and
+  cannot change the accepted request number, cache or session clock.
+- A successful discovery reply opens a separate 3 s HELLO window. It
+  cannot renew a previous session. The previous session can expire while
+  the new HELLO is arriving. A completed valid HELLO requires fresh identity.
+- The session expires 3,250 ms after the first fragment of the last
+  successful new exchange. This gives the third 1 Hz poll its 250 ms
+  budget. It does not extend D08 freshness. The IHU clears freshness on
+  a failed poll and still suspends after three consecutive failures.
 - Synthetic values match [bench.py](../bench.py). The report counter
   advances only on final successful TX. Pack and charger conversion ages
   follow separate 1 s and 5 s clocks. PB15 commanded state is always low.

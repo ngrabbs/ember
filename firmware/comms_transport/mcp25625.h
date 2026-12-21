@@ -2,14 +2,18 @@
 #define EMBER_MCP25625_H
 #include "can_fragment.h"
 typedef struct {
-    bool ready, pending;
-    uint32_t sent_at, tx_ok, tx_fail, tx_timeout, rx, rx_bad, rx_overflow;
+    bool ready, pending, strict_tx;
+    uint8_t overflow_flags;
+    uint32_t sent_at, tx_ok, tx_fail, tx_timeout, tx_late, rx, rx_bad, rx_overflow;
 } mcp_state;
 bool mcp_init(mcp_state *s);
 /* Optional two-ID standard filter profile. Starts in configuration with
- * STBY asserted. Release standby only after verifying normal/one-shot. */
+ * STBY asserted. Release standby only after verifying normal/one-shot.
+ * Require observed completion before 50 ms. tx_late is part of tx_timeout. */
 typedef struct { uint8_t cnf[3]; uint16_t ids[2]; } mcp_profile;
 bool mcp_init_filtered(mcp_state *s, const mcp_profile *profile);
+enum { MCP_STBY_HIGH = 1, MCP_RESET_HIGH = 2 };
+uint8_t mcp_pin_levels(void);
 void mcp_hold_reset(void);
 bool mcp_standby(bool high);
 bool mcp_mode(mcp_state *s,uint8_t mode);
