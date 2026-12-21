@@ -6,6 +6,12 @@ typedef struct {
     uint32_t sent_at, tx_ok, tx_fail, tx_timeout, rx, rx_bad, rx_overflow;
 } mcp_state;
 bool mcp_init(mcp_state *s);
+/* Optional two-ID standard filter profile. Starts in configuration with
+ * STBY asserted. Release standby only after verifying normal/one-shot. */
+typedef struct { uint8_t cnf[3]; uint16_t ids[2]; } mcp_profile;
+bool mcp_init_filtered(mcp_state *s, const mcp_profile *profile);
+void mcp_hold_reset(void);
+bool mcp_standby(bool high);
 bool mcp_mode(mcp_state *s,uint8_t mode);
 /* Nonblocking mode request; caller bounds readback with its own deadline. */
 bool mcp_mode_begin(mcp_state *s,uint8_t mode);

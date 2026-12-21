@@ -52,16 +52,43 @@ never authorizes a power cut. After interruption apply [D07 recovery](../electri
 
 Follow [paired provisioning](../../../firmware/ihu/engineering_a/README.md#provision-a-pair-offline)
 with one application and separate assignments. Preserve both journals.
-Fit JP3 alone with power removed. Verify B has no alternate feed. Start
-with an approved active acknowledging CAN peer, a passive analyzer and
-an isolated simulator fixture. Capture cold reset through initial status.
+Fit JP3 alone with power removed. Verify B has no alternate feed. Use
+the [dedicated CAN Feather simulator](../../../firmware/eps/bench_peer/README.md)
+and its wiring and command tables after fixture approval. Keep the real
+EPS, Y24 and carrier disconnected. Do not run legacy Feather commands.
+The Python model alone cannot acknowledge electrical frames.
 
-Expect a nonzero boot, matching revision and UID, SAFE, no unsolicited
-probes and recessive TX before authorization. Record A TXD at J8.7 and
-CAN A together. Use `status` at 115200 8N1. With a qualified external
-read-only peer exercise `probe eps`, identity, then health and lost HELLO
-recovery. The Python EPS fixture operates in memory only. It cannot act
-as an electrical ACK source. Do not run legacy Feather commands.
+Before attaching A, qualify SAFE, ACK_ONLY and EPS_READ_ONLY with an
+independent CAN source on an isolated fixture. Check cold reset, USB
+loss and restart, termination, clock, actual sample configuration, ACK
+behavior and absence of unsolicited frames. Remove the source and restore
+the two-end termination for BQ-02. Repeat the unpowered checks after any
+wiring change. The Feather is the only other active controller during
+BQ-02. Keep the separate analyzer passive.
+
+Capture A TXD at J8.7, CAN A, isolated UART (115200 8N1), Feather USB
+and supply traces from before cold reset. Use only `status` and
+`probe eps` on A. Allow at least 2 s between probes. Confirm discovery
+in the 750–799 ms slot with an idle bus. Use a separate run for each
+fault case. Preserve both journals and the first fault record. Stop the
+IHU traffic under the reviewed shutdown procedure before disarming the
+only ACK peer. Never remove a powered cable to inject a fault.
+
+| Step | Action and required evidence |
+|---|---|
+| BQ-02.1 | Start A with the fixture in ACK_ONLY. Confirm matched UID, revision, nonzero boot, SAFE, recessive TXD before authorization, no unsolicited probe or other traffic. |
+| BQ-02.2 | Issue one `probe eps`. Verify the ACK bit on 700 and successful A TX, with no 701 or service reply. Record the expected inventory timeout. Check that A has no EPS session. |
+| BQ-02.3 | With A idle, return the Feather to SAFE and arm EPS_READ_ONLY. Reprobe. Confirm node 1, echoed nonce and nonzero fixture boot in 701. |
+| BQ-02.4 | Check 6A0/6A1 HELLO and 32-byte firmware identity in successive slots. Compare the build, origin, request and both boots against the recorded configuration. |
+| BQ-02.5 | Require 1 Hz A0/A1, 7 + 30 frames, correct 96-byte synthetic body, independent U7/U6 counters, PB15 low, no A2/A3. Check pacing and release through validated completion under 250 ms with [time-correlated evidence](trace.md). If unavailable leave that bound open. |
+| BQ-02.6 | Fresh run. Set `omit-hello` before the first probe. Keep CAN ACK active. Verify one missing HELLO reply, timeout, no autonomous retry and no health until explicit reprobe, HELLO and identity. Verify a new valid report. |
+| BQ-02.7 | Exercise changed boot in simulation first. Physical reset during polling can remove the only ACK source. Defer that case until an approved reset and ACK continuity method exists. Verify loss of freshness, no reuse of old data, new discovery, identity and fresh health. If A latches silent follow D04 recovery. |
+| BQ-02.8 | Fresh fault-free run. Start with 600 consecutive polls, then repeat for 3,600 (provisional). Require no errors, unexpected messages, omissions, overruns or late replies. Save UART, USB, TXD, CAN and supply evidence and counter deltas. |
+
+Record intentional timeouts separately. Apply the
+[D08 recovery rules](../../../firmware/ihu/engineering_a/eps_health.md#exercise-the-integration)
+for a repeated boot with prior history. No simulated value or result
+qualifies the native EPS or authorizes switching or RF.
 
 ## BQ-03 · Monitor and dual IHU
 

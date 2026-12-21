@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.13)
+if(NOT PICO_SDK_PATH)
+    set(PICO_SDK_PATH $ENV{PICO_SDK_PATH})
+endif()
+set(PICO_BOARD ember_can_feather)
+set(shared ${CMAKE_CURRENT_SOURCE_DIR}/../../shared)
+list(APPEND PICO_BOARD_HEADER_DIRS ${shared}/pico_can/boards)
+include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+project(bq02_peer C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+pico_sdk_init()
+
+# BQ-02 is the primary-A-only stage. Never infer an assignment from the bus.
+if(NOT "${BQ02_REVISION}" MATCHES "^[1-9][0-9]*$" OR BQ02_REVISION GREATER 1048574)
+    message(FATAL_ERROR "Specify -DBQ02_REVISION=<D04 assignment revision, 1..1048574>")
+endif()
+if(D08_POWER_SIM OR IHU_UHF_STARTUP OR TRANSCEIVER_UHF_STARTUP)
+    message(FATAL_ERROR "BQ-02 does not support power or radio profiles")
+endif()
+string(LENGTH "${EMBER_GIT_REVISION}" revision_length)
+if(NOT revision_length EQUAL 40 OR NOT EMBER_GIT_REVISION MATCHES "^[0-9a-f]+$"
+   OR NOT "${EMBER_GIT_DIRTY}" MATCHES "^[01]$")
+    message(FATAL_ERROR "Supply full EMBER_GIT_REVISION and EMBER_GIT_DIRTY=0 or 1")
+endif()
+file(STRINGS VERSION FW_VERSION)
+string(REPLACE "." ";" parts "${FW_VERSION}")
+list(GET parts 0 FW_MAJOR)
+list(GET parts 1 FW_MINOR)
+list(GET parts 2 FW_PATCH)
+configure_file(${shared}/pico_can/build_identity.h.in build_identity.h @ONLY)
+
+set(transport ${CMAKE_CURRENT_SOURCE_DIR}/../../comms_transport)
+add_executable(bq02_peer main.c responder.c telemetry.c ${transport}/mcp25625.c)
+target_include_directories(bq02_peer PRIVATE ${transport} ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(bq02_peer PRIVATE pico_stdlib pico_rand hardware_spi hardware_watchdog)
+target_compile_options(bq02_peer PRIVATE -Wall -Wextra -Werror)
+target_compile_definitions(bq02_peer PRIVATE BQ02_REVISION=${BQ02_REVISION}
+    PICO_STACK_SIZE=4096 CFG_TUD_CDC_TX_BUFSIZE=1024
+    PICO_STDIO_USB_STDOUT_TIMEOUT_US=0 PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=0
+    PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
+    PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0)
+pico_enable_stdio_usb(bq02_peer 1)
+pico_enable_stdio_uart(bq02_peer 0)
+pico_set_program_name(bq02_peer "BQ-02 simulated EPS read-only")
+pico_set_program_version(bq02_peer "${FW_VERSION}")
+pico_add_extra_outputs(bq02_peer)

@@ -33,27 +33,60 @@ bool mcp_mode(mcp_state *s,uint8_t mode) {
     }
     s->ready=false;return false;
 }
-bool mcp_init(mcp_state *s) {
+void mcp_hold_reset(void) {
+    gpio_put(STANDBY,1);gpio_set_dir(STANDBY,GPIO_OUT);gpio_set_function(STANDBY,GPIO_FUNC_SIO);
+    gpio_put(RESET,0);gpio_set_dir(RESET,GPIO_OUT);gpio_set_function(RESET,GPIO_FUNC_SIO);
+}
+bool mcp_standby(bool high) {
+    gpio_put(STANDBY,high);
+    sleep_us(2);
+    return gpio_get(STANDBY)==high;
+}
+static bool standard_filter(uint8_t reg,uint16_t id) {
+    const uint8_t value[4]={(uint8_t)(id>>3),(uint8_t)(id<<5),0,0};
+    write_regs(reg,value,sizeof(value));
+    for(unsigned i=0;i<sizeof(value);i++)if(mcp_register(reg+i)!=value[i])return false;
+    return true;
+}
+static bool filtered(const mcp_profile *p) {
+    // Exact SID masks. EXIDE=0, data bytes unmasked. Both IDs in each buffer.
+    const uint8_t filters[]={0,4,8,0x10,0x14,0x18};
+    if(!standard_filter(0x20,0x7ff) || !standard_filter(0x24,0x7ff))return false;
+    for(unsigned i=0;i<sizeof(filters);i++)
+        if(!standard_filter(filters[i],p->ids[i%2]))return false;
+    write_reg(0x60,4);write_reg(0x70,0); // Rollover enabled.
+    return (mcp_register(0x60)&0x64)==4 && !(mcp_register(0x70)&0x60);
+}
+static bool init(mcp_state *s,const mcp_profile *p) {
     memset(s,0,sizeof(*s));
     gpio_init(CS);gpio_put(CS,1);gpio_set_dir(CS,GPIO_OUT);
-    gpio_init(STANDBY);gpio_put(STANDBY,0);gpio_set_dir(STANDBY,GPIO_OUT);
+    if(p)mcp_hold_reset();
+    else {gpio_init(STANDBY);gpio_put(STANDBY,0);gpio_set_dir(STANDBY,GPIO_OUT);}
     gpio_init(17);gpio_put(17,1);gpio_set_dir(17,GPIO_OUT); // TX0 RTS inactive.
     gpio_init(22);gpio_set_dir(22,GPIO_IN);gpio_pull_up(22);
     gpio_init(23);gpio_set_dir(23,GPIO_IN);
-    gpio_init(RESET);gpio_put(RESET,0);gpio_set_dir(RESET,GPIO_OUT);
+    if(!p) {gpio_init(RESET);gpio_put(RESET,0);gpio_set_dir(RESET,GPIO_OUT);}
     sleep_ms(1);gpio_put(RESET,1);sleep_ms(10);
     spi_init(spi1,1000000);spi_set_format(spi1,8,SPI_CPOL_0,SPI_CPHA_0,SPI_MSB_FIRST);
     gpio_set_function(14,GPIO_FUNC_SPI);gpio_set_function(15,GPIO_FUNC_SPI);gpio_set_function(8,GPIO_FUNC_SPI);
     uint8_t cmd=0xc0;select();spi_write_blocking(spi1,&cmd,1);release();sleep_ms(10);
     if((mcp_register(0x0e)&0xe0)!=0x80)return false;
     // 16 MHz oscillator, 500 kbit/s: 16 TQ, SJW 1, sample at 9/16.
-    write_reg(0x2a,0x00);write_reg(0x29,0xf0);write_reg(0x28,0x86);
+    static const uint8_t legacy[]={0x00,0xf0,0x86};
+    const uint8_t *cnf=p?p->cnf:legacy;
+    for(unsigned i=0;i<3;i++)write_reg(0x2a-i,cnf[i]);
     write_reg(0x2b,0);write_reg(0x2c,0);write_reg(0x0c,0);write_reg(0x0d,0);
-    write_reg(0x60,0x64);write_reg(0x70,0x60); // Receive all; RX0 rollover to RX1.
+    if(p) {
+        if(!filtered(p) || !mcp_standby(true))return false;
+    } else {write_reg(0x60,0x64);write_reg(0x70,0x60);} // Legacy receive all.
     write_reg(0x30,0);write_reg(0x40,0);write_reg(0x50,0);
-    s->ready=mcp_register(0x2a)==0 && mcp_register(0x29)==0xf0 && mcp_register(0x28)==0x86;
+    s->ready=mcp_register(0x2a)==cnf[0] && mcp_register(0x29)==cnf[1] && mcp_register(0x28)==cnf[2];
     // Remain in configuration until an explicit USB `normal` or `selftest`.
     return s->ready;
+}
+bool mcp_init(mcp_state *s) {return init(s,NULL);}
+bool mcp_init_filtered(mcp_state *s,const mcp_profile *p) {
+    return p && p->ids[0]<=0x7ff && p->ids[1]<=0x7ff && init(s,p);
 }
 void mcp_poll_tx(mcp_state *s,uint32_t now) {
     if(!s->pending)return;
