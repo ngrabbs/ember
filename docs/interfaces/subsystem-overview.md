@@ -10,17 +10,22 @@ request and the voltage at a load are separate observations.
 
 **Ground design under review.** The [electrical ICD](electrical.md) is
 authoritative. These diagrams use Draft 0.2 and the
-[design files at a0e2b508](https://github.com/ngrabbs/ember/tree/a0e2b508750296a7ef023277993cfc194ee8b409).
+[design files at 9404283a](https://github.com/ngrabbs/ember/tree/9404283a42e8b4bcce4653bb10bc3e13ec0bb803).
 The arrows show design intent. Physical EPS switching,
 automatic cuts and RF transmission remain inhibited. Start with the
 [unpowered inspection](engineering-a/bench.md#bq-01--unpowered-configuration).
 
 [Print both sheets](stack/EMBER-stack.pdf) ·
-[Compare configurations](stack/EMBER-stack.html) ·
-[Review workbook](EMBER-Electrical-ICD-v0.2.xlsx)
+[Compare configurations](stack/EMBER-stack.html)
 
 Download the HTML file and open it locally to switch between the four-board
 design, three-board bench, isolated carrier fixture and numbered contacts.
+
+Use the [manifest](engineering-a/manifest.md) and [report](engineering-a/report.md)
+for current runs. The [historical workbook](EMBER-Electrical-ICD-v0.2.xlsx)
+awaits reconciliation. It covers an earlier carrier and Rev D panels and
+omits the six-wire BQ-06 fixture. Use the [ICD](electrical.md#d01-stack-configuration-and-interconnect)
+for wiring.
 
 ## Stack and service map
 
@@ -60,7 +65,7 @@ when there is no local circuit connection.
 | Radio, node 2 | `0x710` | `0x711` | Identity and receive-only health. |
 | Payload, node 4 | `0x740` | `0x741` | Identity and status while powered and ready. |
 
-The primary staggers health polls at 1 Hz per available peer. See
+The primary staggers health polls at 1 Hz per identified peer. See
 [D03 timing](electrical.md#d03-can-a-topology-and-timing) and
 [D12 traffic](electrical.md#d12-can-traffic-and-communications-capacity).
 
@@ -80,9 +85,12 @@ payload feed has a [separate budget](electrical.md#d05-switched-payload-contacts
 
 ### Which cable and which terminator?
 
-Keep one 120 Ω end at Y24 JP1 through R5. Leave IHU JP1 open and EPS R13
-unpopulated. Include any analyzer termination in the count.
-Keep a short passive analyzer tap unterminated.
+Use exactly two 120 Ω ends on the stack. [Factory assembly excluded Y24 JP1](../../hardware/comms/releases/review_20261004_1100/evidence/assembly-exclusions.json).
+With the radio isolated and unpowered, verify the fitted header and link.
+Close JP1 and check for about 120 Ω through R5 across CAN A. If the link is
+unavailable, leave JP1 open and use one external 120 Ω terminator at the
+radio end. Leave IHU JP1 open and EPS R13 unpopulated. Count any analyzer
+termination and keep a short passive tap unterminated.
 
 | Configuration | EPS to carrier | Second 120 Ω end |
 |---|---|---|
@@ -92,7 +100,8 @@ Keep a short passive analyzer tap unterminated.
 
 The [Fit 6 assembly plan](../../hardware/payload_compute/review/ground-prototype/README.md#assembly-review) leaves R53 unpopulated.
 With power removed and rails discharged, verify continuity to U22, then fit
-and verify R53 before extending the trunk. Expect about 120 Ω at each
+and verify R53 before extending the trunk. Keep R53 in place while the
+carrier is connected, even with its power off. Expect about 120 Ω at each
 isolated end and 60 Ω across the assembled pair. Recheck after every
 change. Test each cable wire with both ends detached because board ties
 can hide an open conductor. The [independent fixture](engineering-a/bench.md#bq-06--fit-6-and-simulated-shutdown)
@@ -116,23 +125,48 @@ for mating faces, polarity and isolation checks.
 
 ## Startup and shutdown
 
-1. **Prepare the fixture.** BQ-01 is unpowered. The [bench stages](engineering-a/bench.md)
-   start powered testing separately with node A alone, JP3 only and an
-   active CAN peer. A host-only EPS model cannot acknowledge physical CAN
-   frames. Qualify B in isolation before fitting both feeds.
-2. **Establish authority.** Both [IHU nodes](../../firmware/ihu/engineering_a/README.md) start silent. A checks its UID,
-   enters SAFE and establishes fresh sessions. B listens without taking
-   over on timeout. Reassignment requires isolation and explicit provisioning.
-3. **Bring up the peers.** In the stack design the essential EPS rails
-   start locally and PB15 stays low through reset. The EPS enables its CAN
-   branch locally. The radio starts muted and requires self-checks and a
-   fresh authorized session for receive only. Poll a payload only after
-   it has power and is ready.
-4. **Stop the payload.** The primary requests [STOP](../../firmware/payload/engineering_a.md). The Jetson accepts,
-   finishes writes and reports data saved. Poweroff is simulated by default.
-   The reply leaves hardware shutdown **unconfirmed**. Neither silence nor a
-   timeout permits a cut. The delay and restart checks remain under
-   [D07](electrical.md#d07-payload-shutdown-and-recovery).
+### Isolated commissioning
+
+Start with unpowered BQ-01. Keep the real EPS, radio and carrier disconnected.
+Before attaching A, qualify the [CAN Feather simulator](../../firmware/eps/bench_peer/README.md)
+under the [BQ-02 reset checks](engineering-a/bench.md#fixture-reset-checks).
+The [primary run](engineering-a/bench.md#primary-run) uses A alone on JP3
+with the Feather as its only active peer. Use only `status` and `probe eps`
+on A. Expect an ACK without a service reply in
+`ACK_ONLY`. Follow the run card to rearm in `EPS_READ_ONLY` and probe again
+for simulated health. Qualify B separately in BQ-03 before fitting both feeds.
+
+### Stack design and operator actions
+
+The [bench procedure](engineering-a/bench.md) controls each stage. BQ-05
+awaits native EPS firmware and Rev B release. BQ-06 requires carrier release
+and a separately approved independent supply.
+
+1. **Start locally.** [EPS starts its essential rails](electrical.md#startup-and-shutdown-responsibilities)
+   without a CAN request. PB15 stays low through reset. EPS must enable its
+   CAN A branch locally with TX recessive before it can answer. Y24 boots muted.
+2. **Check authority.** Both IHU nodes start silent and check their UIDs.
+   By default A is primary and B listens only. B never takes over on timeout.
+   [Reassignment](electrical.md#d04-dual-ihu-command-authority) requires
+   isolation and manual reprovisioning. The primary enters SAFE with
+   **no peers selected**.
+3. **Select peers from the primary console.** Issue [one probe at a time](../../firmware/ihu/engineering_a/README.md#can-a-schedule-and-bench-operation)
+   on an idle bus, at least 2 s apart. Use `probe eps` for read-only health.
+   With J9 terminated and no antenna, `probe radio` starts a receive session.
+   After discovery the primary runs HELLO and checks firmware identity
+   before polling. The [first radio health exchange](../../firmware/transceiver/engineering_a.md)
+   reports muted. The radio enables receive only after a successful reply,
+   an authority match and local checks. RF TX stays inhibited.
+4. **Admit the payload.** After verifying independent power and readiness
+   on the approved BQ-06 fixture, enter `payload ready`. This records local
+   readiness without switching power. Issue `probe payload` and wait for
+   fresh status confirming STOP capability.
+5. **Exercise simulated shutdown.** Issue `payload stop` once. The
+   [Jetson](../../firmware/payload/engineering_a.md) accepts STOP, finishes
+   writes and reports data saved. Poweroff is simulated by default. Hardware
+   shutdown remains **unconfirmed**. Neither the reply, silence nor a timeout
+   authorizes a cut. See [D07](electrical.md#d07-payload-shutdown-and-recovery)
+   for the delay and restart checks that still need qualification.
 
 ## Ownership and evidence
 
@@ -156,6 +190,15 @@ Edit the [full](stack/four-board.svg), [three-board](stack/three-board.svg),
 [isolated](stack/isolated.svg) and [pinout](stack/pinout.svg) SVGs as applicable.
 Keep the source revision, drawing labels and embedded links together. The
 pinout uses the [public stack preview](../../hardware/mechanical/assembly/public-Stack.png).
-Run `python3 docs/interfaces/stack/export.py` from the repo root with
-`pypdf`, `rsvg-convert` and Arial available. Review all four HTML views and
-both PDF pages before committing the updated sources and exports.
+From the repo root, use Python 3.10+, `pypdf`, `rsvg-convert` and Arial.
+The mobile test uses Node.js with Playwright and Chromium. Set `CHROME`
+to use a local browser executable.
+
+```sh
+python3 docs/interfaces/stack/export.py
+python3 docs/interfaces/stack/test_stack.py -v
+node --test docs/interfaces/stack/test_viewer.cjs
+```
+
+Review all four HTML views and both PDF pages before committing the
+updated sources and exports.

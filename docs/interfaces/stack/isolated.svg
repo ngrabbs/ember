@@ -55,7 +55,7 @@
   <text x="65" y="440" font-size="20" fill="#006965" font-weight="700">02</text>
   <text x="108" y="441" font-size="24" fill="#142C3D" font-weight="700">Housekeeping (IHU)</text>
   <text x="108" y="471" font-size="18" fill="#465C69">Engineering A  /  dual STM32</text>
-  <text x="108" y="498" font-size="18" fill="#465C69">A commands, B listens</text>
+  <text x="108" y="498" font-size="18" fill="#465C69">A primary, B monitor (default)</text>
   <text x="1132" y="439" font-size="19" fill="#142C3D" font-weight="700">J12 / J13   Service</text>
   <text x="1132" y="469" font-size="18" fill="#465C69">Each node makes 3.3 V</text>
   <text x="1132" y="499" font-size="18" fill="#465C69">from the 5 V input.</text>
@@ -139,21 +139,21 @@
   <text x="727" y="804" font-size="17" fill="#142C3D" font-weight="700">No local tap</text>
   <text x="884" y="804" font-size="17" fill="#AA4014" font-weight="700">TIED = H2.45 and H2.46 join here. No radio load.</text>
   <rect x="48" y="831" width="663" height="106" rx="7" fill="#EBF6F4"/>
-  <text x="68" y="859" font-size="16" fill="#006965" font-weight="700" letter-spacing="1.45">CAN A   /   ONE SHARED BUS</text>
-  <text x="68" y="891" font-size="20" fill="#142C3D">All four boards share one pair at 500 kbit/s.</text>
-  <text x="68" y="917" font-size="20" fill="#142C3D">CAN B reaches only the radio and IHU and stays off.</text>
+  <text x="68" y="859" font-size="16" fill="#006965" font-weight="700" letter-spacing="1.45">CAN A   /   500 kbit/s   ·   CAN B OFF</text>
+  <text x="68" y="891" font-size="20" fill="#142C3D">Factory assembly excluded Y24 JP1. Verify 120 Ω via JP1/R5.</text>
+  <text x="68" y="917" font-size="20" fill="#142C3D">If unavailable, leave JP1 open and fit one external 120 Ω terminator.</text>
   <rect x="729" y="831" width="663" height="106" rx="7" fill="#FFF3EB"/>
   <text x="749" y="859" font-size="16" fill="#AA4014" font-weight="700" letter-spacing="1.45">CARRIER   /   SIX-WIRE TEST ADAPTER</text>
   <text x="749" y="891" font-size="20" fill="#142C3D">Omit and insulate both H2.45 and H2.46. Keep four returns.</text>
   <text x="749" y="917" font-size="20" fill="#142C3D">Independent power requires separate approval.</text>
   <path d="M48,954 L1392,954" stroke="#D6DFE3" stroke-width="2" fill="none"/>
-  <text x="48" y="990" font-size="16" fill="#465C69" font-weight="700">GROUND DESIGN    /    a0e2b508</text>
+  <text x="48" y="990" font-size="16" fill="#465C69" font-weight="700">GROUND DESIGN    /    9404283a</text>
   <text x="358" y="990" font-size="16" fill="#465C69">Hardware qualification remains open. Payload switching and RF transmission stay inhibited.</text>
-  <a xlink:href="https://github.com/ngrabbs/ember/blob/a0e2b508750296a7ef023277993cfc194ee8b409/docs/interfaces/electrical.md#stack-contacts" target="_blank">
+  <a xlink:href="https://github.com/ngrabbs/ember/blob/9404283a42e8b4bcce4653bb10bc3e13ec0bb803/docs/interfaces/electrical.md#stack-contacts" target="_blank">
     <text x="1089" y="990" font-size="16" fill="#006965" font-weight="700">Electrical ICD</text>
     <path d="M1089,994 L1192.15625,994" stroke="#006965" stroke-width="1" fill="none"/>
   </a>
-  <a xlink:href="https://github.com/ngrabbs/ember/blob/a0e2b508750296a7ef023277993cfc194ee8b409/docs/interfaces/engineering-a/bench.md" target="_blank">
+  <a xlink:href="https://github.com/ngrabbs/ember/blob/9404283a42e8b4bcce4653bb10bc3e13ec0bb803/docs/interfaces/engineering-a/bench.md" target="_blank">
     <text x="1232" y="990" font-size="16" fill="#006965" font-weight="700">Bench procedure</text>
     <path d="M1232,994 L1363.5859375,994" stroke="#006965" stroke-width="1" fill="none"/>
   </a>

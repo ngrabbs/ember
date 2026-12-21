@@ -31,7 +31,7 @@ CAN B traffic and RF transmission remain disabled.
 | Subsystem | Ground design | Integration status |
 |---|---|---|
 | [UHF radio](hardware/comms/releases/Y24-order-record.md) | Y24 with the original RP2040 Pico | The [Engineering A receiver](firmware/transceiver/engineering_a.md) boots muted and requires authorization for receive only. Assembly and RF checks remain open. |
-| [Housekeeping](hardware/ihu/kicad/README.md) | Engineering A with two STM32G0B1 nodes | [One application, separate UID assignments](firmware/ihu/engineering_a/README.md). A commands and B listens. Select `IHU_TARGET=engineering_a` explicitly. |
+| [Housekeeping](hardware/ihu/kicad/README.md) | Engineering A with two STM32G0B1 nodes | [One application, separate UID assignments](firmware/ihu/engineering_a/README.md). By default A commands and B listens. Role changes require isolation and manual reprovisioning. Select `IHU_TARGET=engineering_a` explicitly. |
 | [Electrical power](hardware/eps/rev_b/README.md) | EPS Rev B with a local STM32, charger and battery monitor | [Read-only health](firmware/ihu/engineering_a/eps_health.md) uses a simulated peer for host testing. Native EPS firmware and hardware qualification remain open. |
 | [Optical payload](hardware/payload_compute/review/ground-prototype/README.md) | Fit 6 carrier, cooled Orin Nano 8 GB at 7 W and three IMX296 cameras | [Jetson health and STOP](firmware/payload/engineering_a.md) default to simulated poweroff. The carrier is at the quote stage. |
 | [Solar panels](hardware/pv_panel/README.md) | Rev E on +Y for RBF access and Rev E.1 on the other three faces | Both candidates await release. Parallel operation and charging remain on hold. |
@@ -39,6 +39,10 @@ CAN B traffic and RF transmission remain disabled.
 | [Ground station](ground/README.md) | Separately powered Raspberry Pi 5, LibreSDR and Yamcs | [Ground releases](ground/releases/README.md) include [EMBER ground 1.9.1](ground/releases/yamcs-flight-1.9.1.json). Engineering A has no authorized RF downlink. |
 
 ### Other bench configurations and versions
+
+For [BQ-02](docs/interfaces/engineering-a/bench.md#bq-02--primary-alone), a
+[dedicated CAN Feather](firmware/eps/bench_peer/README.md) is the only peer
+for IHU A. It simulates read-only EPS health on an isolated fixture.
 
 The [earlier system diagram](docs/architecture/ember-system.svg) and its
 [diagrams.net source](docs/architecture/ember-system.drawio) describe the
