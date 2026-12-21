@@ -100,7 +100,9 @@ class BenchEPS:
 
     def _commit(self, p, reply, now):
         """Commit only once the complete reply fits the response budget."""
-        if p != self.last:
+        # A rejected request (including one targeting another EPS boot)
+        # has no place in the accepted request history or duplicate cache.
+        if reply.kind != 0x7f and p != self.last:
             if reply.kind in (2, 0x19):
                 self.identified = reply.kind == 0x19
             elif reply.kind == SERVICE['report_type']:

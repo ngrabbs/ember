@@ -5,6 +5,7 @@ Build and operating instructions live with each application.
 | Application | Guide | Changelog |
 |---|---|---|
 | IHU | [IHU](ihu/README.md) | [IHU changes](ihu/CHANGELOG.md) |
+| BQ-02 CAN peer | [Read-only EPS simulator](eps/bench_peer/README.md) · dedicated RP2040 CAN Bus Feather | — |
 | UHF transceiver | [Transceiver](transceiver/README.md) | [Transceiver changes](transceiver/CHANGELOG.md) |
 | Camera payload | [Payload](payload/README.md) | [Payload changes](payload/CHANGELOG.md) |
 | LTE CAN-to-UART bridge | [Walter MCU](walter_mcu/README.md) · Adafruit RP2040 CAN Bus Feather | — |

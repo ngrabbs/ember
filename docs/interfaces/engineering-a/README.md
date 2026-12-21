@@ -17,7 +17,9 @@ From a clean checkout on macOS or Linux, use Python 3.10+, Git and a C11
 compiler. Choose a new evidence directory outside Git for each invocation.
 The quick run includes INT-01–13, analyzer regressions, a synthetic STOP
 trace and a 60-second simulated polling interval. The full run adds the
-existing IHU and ground suites, read-only EPS trace, Y24 and decoder tests,
+existing IHU and ground suites, read-only EPS trace,
+[BQ-02 Feather register simulation](../../../firmware/eps/bench_peer/README.md),
+Y24 and decoder tests,
 C transport and address/undefined-behavior sanitizers. It requires the
 pinned FreeRTOS V11.2.0 kernel and compiler sanitizer support.
 
