@@ -37,6 +37,13 @@ class FixtureTests(unittest.TestCase):
         for name in ('receive', 'sent', 'reset_peer', 'bq_health'):
             getattr(cls.c, name).restype = None
 
+    def test_lc3103_single_shot(self):
+        source = FW/'ihu/lc3103_probe'
+        binary = self.path/'probe'
+        subprocess.run([*self.cc, '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                        source/'probe.c', source/'test_probe.c', '-o', binary], check=True)
+        subprocess.run([binary], check=True, timeout=10)
+
     def test_controller_and_ihu(self):
         for name in ('pico/stdlib.h', 'pico/rand.h', 'pico/stdio_usb.h',
                      'hardware/watchdog.h', 'hardware/spi.h'):

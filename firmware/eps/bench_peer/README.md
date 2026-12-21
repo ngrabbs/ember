@@ -41,6 +41,10 @@ polls, two missed requests, restart, omitted HELLO and successful peer TX
 with a lost HELLO reply at the IHU. The separate multi-peer soak uses the
 Python EPS model. Neither run models physical ACK or propagation delay.
 
+For isolated reset and ACK qualification, see the
+[LC3103 single-shot source](../../ihu/lc3103_probe/README.md). Remove that
+source and restart the Feather before attaching the primary.
+
 ## Interconnect for review
 
 ```text

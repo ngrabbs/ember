@@ -6,7 +6,7 @@
 #define USE_RTOS 0U
 #define assert_param(expr) ((void)0U)
 #include "stm32g0xx_hal_fdcan.h"
-#ifdef IHU_ENGINEERING_A
+#if defined(IHU_ENGINEERING_A) || defined(LC3103_PROBE)
 #define HAL_FLASH_MODULE_ENABLED
 #include "stm32g0xx_hal_flash.h"
 #else
