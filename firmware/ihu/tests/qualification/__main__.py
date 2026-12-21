@@ -27,7 +27,7 @@ def checks(out, tmp, full):
         log = out / (name + '.log')
         with log.open('x') as stream:
             result = subprocess.run(cmd, stdout=stream, stderr=subprocess.STDOUT)
-        if result.returncode or (name in ('ihu', 'ground') and 'skipped=' in log.read_text()):
+        if result.returncode or (name in ('ihu', 'ground', 'bq02') and 'skipped=' in log.read_text()):
             raise SystemExit(f'{name} failed or skipped tests. See {log}')
         print('PASS', name, flush=True)
 
@@ -39,6 +39,7 @@ def checks(out, tmp, full):
         return
     run('ground', py, '-m', 'unittest', 'discover', '-s', 'ground/ember', '-v')
     run('eps', py, '-m', 'firmware.eps.bench')
+    run('bq02', py, 'firmware/eps/bench_peer/tests/test_peer.py', '-v')
     run('radio', py, 'firmware/transceiver/tests/check.py')
     run('rx', py, 'firmware/transceiver/tests/rx_decode_check.py')
     run('generate', py, 'ground/ember/generate_c.py', tmp/'wire.h')

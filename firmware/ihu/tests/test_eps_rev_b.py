@@ -92,6 +92,15 @@ class EPSBenchTests(unittest.TestCase):
         self.assertEqual(self.eps.sequence, 1)
         self.assertEqual(self.exchange(next_query, 4000).payload, health(2, 4012))
 
+    def test_wrong_boot_cannot_replace_last_good_report(self):
+        query = self.identify()
+        original = self.exchange(query, 3000)
+        bad = Packet(0xa0, 4096, 4096, 1000000, bytes(4))
+        self.assertEqual(self.exchange(bad, 3100).kind, 0x7f)
+        self.assertEqual(self.exchange(query, 3200), original)
+        next_query = Packet(0xa0, 4096, 4096, 4, self.expected)
+        self.assertEqual(self.exchange(next_query, 4000).payload, health(2, 4012))
+
     def test_partial_request_expires(self):
         query = self.identify()
         self.assertFalse(self.eps.feed(0x6a0, next(iter(fragments(query))), 3000))
