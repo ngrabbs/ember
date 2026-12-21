@@ -21,11 +21,13 @@ automatic cuts and RF transmission remain inhibited. Start with the
 Download the HTML file and open it locally to switch between the four-board
 design, three-board bench, isolated carrier fixture and numbered contacts.
 
-Use the [manifest](engineering-a/manifest.md) and [report](engineering-a/report.md)
-for current runs. The [historical workbook](EMBER-Electrical-ICD-v0.2.xlsx)
-awaits reconciliation. It covers an earlier carrier and Rev D panels and
-omits the six-wire BQ-06 fixture. Use the [ICD](electrical.md#d01-stack-configuration-and-interconnect)
-for wiring.
+Use the [electrical ICD workbook](EMBER-Electrical-ICD-v0.2.xlsx) for
+contact checks, decisions and sign-off. **Interconnect** separates the
+eight-wire EPS adapter, 104-position fit trial and six-wire BQ-06 fixture.
+**Bench stages** lists the prerequisites for each setup. Follow the
+[ICD](electrical.md#d01-stack-configuration-and-interconnect) for wiring
+and use the [manifest](engineering-a/manifest.md) and
+[report](engineering-a/report.md) for each run.
 
 ## Stack and service map
 
