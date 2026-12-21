@@ -7,32 +7,52 @@ signature of flaming vegetation.
 
 ## System at a glance
 
-![EMBER system diagram. A shared CAN A backbone connects the IHU, camera payload, UHF transceiver, and optional Walter MCU. Separate EPS power connections feed the onboard loads. The ground station uses its own supply.](docs/architecture/ember-system.svg)
+The ground engineering design stacks four boards from the antenna toward
+the base. The **Y24 radio**, **Engineering A housekeeping computer (IHU)**,
+**Rev B power system (EPS)** and **Fit 6 Jetson carrier** share CAN A.
+The IHU coordinates commands and health checks. The EPS distributes power.
+The Jetson processes camera images locally.
 
-[Editable diagrams.net source](docs/architecture/ember-system.drawio)
+[Subsystem interface overview](docs/interfaces/subsystem-overview.md) ·
+[Board order and pin map](docs/interfaces/stack/pinout.svg) ·
+[Printable diagrams](docs/interfaces/stack/EMBER-stack.pdf) ·
+[Offline viewer](docs/interfaces/stack/EMBER-stack.html) ·
+[Electrical ICD](docs/interfaces/electrical.md)
 
-The camera payload processes images locally. The IHU passes fire-check results
-and housekeeping telemetry to Yamcs over the UHF link. The EPS supplies the onboard electronics over
-a separate power bus. The optional Walter path carries LTE-M telemetry, and
-the direct IHU USB link supports wired bench operation.
+![Four-board stack from radio to payload. CAN A connects all four. EPS supplies 5 V to IHU and radio, 3.3 V to the radio and a separate switched feed to the carrier.](docs/interfaces/stack/four-board.svg)
+
+**Qualification is open.** EPS Rev B and Fit 6 fabrication remain on hold.
+The [bench procedure](docs/interfaces/engineering-a/bench.md) starts with
+unpowered inspection. Physical payload switching, automatic power cuts,
+CAN B traffic and RF transmission remain disabled.
 
 ## Hardware and firmware
 
-Running versions are the latest recorded bench identities. Where a separate
-development version is undocumented, the table gives the source version on `main`.
+| Subsystem | Ground design | Integration status |
+|---|---|---|
+| [UHF radio](hardware/comms/releases/Y24-order-record.md) | Y24 with the original RP2040 Pico | The [Engineering A receiver](firmware/transceiver/engineering_a.md) boots muted and requires authorization for receive only. Assembly and RF checks remain open. |
+| [Housekeeping](hardware/ihu/kicad/README.md) | Engineering A with two STM32G0B1 nodes | [One application, separate UID assignments](firmware/ihu/engineering_a/README.md). A commands and B listens. Select `IHU_TARGET=engineering_a` explicitly. |
+| [Electrical power](hardware/eps/rev_b/README.md) | EPS Rev B with a local STM32, charger and battery monitor | [Read-only health](firmware/ihu/engineering_a/eps_health.md) uses a simulated peer for host testing. Native EPS firmware and hardware qualification remain open. |
+| [Optical payload](hardware/payload_compute/review/ground-prototype/README.md) | Fit 6 carrier, cooled Orin Nano 8 GB at 7 W and three IMX296 cameras | [Jetson health and STOP](firmware/payload/engineering_a.md) default to simulated poweroff. The carrier is at the quote stage. |
+| [Solar panels](hardware/pv_panel/README.md) | Rev E on +Y for RBF access and Rev E.1 on the other three faces | Both candidates await release. Parallel operation and charging remain on hold. |
+| [Mechanical assembly](hardware/mechanical/PUBLIC-ASSEMBLY.md) | Public 1U fit model with a retained bridge below the EPS | Nominal placement study. Verify connector engagement, mounting and cooling on the actual assembly. |
+| [Ground station](ground/README.md) | Separately powered Raspberry Pi 5, LibreSDR and Yamcs | [Ground releases](ground/releases/README.md) include [EMBER ground 1.9.1](ground/releases/yamcs-flight-1.9.1.json). Engineering A has no authorized RF downlink. |
 
-| Hardware | Revision or status | Bench firmware | Firmware development |
-|---|---|---|---|
-| [Electrical power system](hardware/eps/README.md) | Rev A prototype · Rev B in design | IHU reads the charger over I²C | Rev B STM32 supervision planned |
-| [Solar panel](hardware/pv_panel/README.md) | Rev D design and release files | — | — |
-| [Housekeeping computer](hardware/ihu/README.md) | RP2040 CAN Feather prototype (default target) | [IHU `0.32.0`](firmware/ihu/releases/0.32.0/README.md) | [`main` `0.34.0`](firmware/ihu/VERSION) |
-| [IHU standalone bench](firmware/ihu/stm32/README.md) | LC3103 STM A only | [December 8 test of IHU `0.34.0`](firmware/ihu/stm32/README.md#december-8-bench-results) | Engineering A integration remains separate |
-| [UHF transceiver](hardware/comms/README.md) | Y24 prototype with original Pico | [Transceiver `0.41.0`](firmware/transceiver/releases/0.41.0/README.md) | [`main` `0.41.0`](firmware/transceiver/VERSION) |
-| [Camera payload](https://github.com/ngrabbs/koenig_wildfire) | Three-camera prototype on Pi 4 | [Payload `0.7.1`](firmware/payload/README.md) | [`main` `0.8.0`](firmware/payload/VERSION) |
-| [Jetson carrier](hardware/payload_compute/README.md) | Next prototype in design | — | — |
-| [Walter LTE-M bench](ground/lte/README.md) | CAN Feather and Walter modem | Last recorded `0.8.0` Feather · `0.3.0` Walter | `main` `0.14.1` Walter MCU · `0.3.0` Walter |
-| [Ground station](ground/README.md) | Pi 5 and LibreSDR bench | [EMBER ground `1.9.1`](ground/releases/yamcs-flight-1.9.1.json) | [Ground releases](ground/releases/README.md) |
-| [S-band transmitter](hardware/payload_exp_sband_tx/README.md) | Experimental FPGA bench | FPGA test designs | [FPGA work](hardware/payload_exp_sband_tx/fpga/README.md) |
+### Other bench configurations and versions
+
+The [earlier system diagram](docs/architecture/ember-system.svg) and its
+[diagrams.net source](docs/architecture/ember-system.drawio) describe the
+RP2040 IHU and Raspberry Pi bench. Keep these configurations separate when
+selecting firmware or wiring a fixture.
+
+| Hardware | Recorded bench version or test | Development reference |
+|---|---|---|
+| [RP2040 CAN Feather](hardware/ihu/README.md) with Rev A EPS charger readout over I²C | [IHU 0.32.0](firmware/ihu/releases/0.32.0/README.md) | [IHU 0.34.0](firmware/ihu/VERSION) · Feather remains the default build target |
+| [Standalone LC3103 STM A](firmware/ihu/stm32/README.md) | [December 8 bench test](firmware/ihu/stm32/README.md#december-8-bench-results) | Standalone target only |
+| [Earlier Pico radio firmware](hardware/comms/README.md) | [Transceiver 0.41.0](firmware/transceiver/releases/0.41.0/README.md) | [Transceiver 0.41.0](firmware/transceiver/VERSION) · use the dedicated receiver above for Engineering A |
+| [Pi 4 three-camera rig](https://github.com/ngrabbs/koenig_wildfire) | [Payload 0.7.1](firmware/payload/README.md) | [Payload 0.8.0](firmware/payload/VERSION) |
+| [Walter LTE-M bench](ground/lte/README.md) | Walter MCU 0.8.0 and Walter 0.3.0 | [LTE firmware](firmware/README.md#walter-lte-bench) |
+| [Experimental S-band transmitter](hardware/payload_exp_sband_tx/README.md) | Separate FPGA bench | [FPGA designs](hardware/payload_exp_sband_tx/fpga/README.md) |
 
 [Hardware directory](hardware/README.md) · [Firmware guides](firmware/README.md) ·
 [Radio guide](docs/comms/README.md) · [System architecture](docs/architecture/README.md)

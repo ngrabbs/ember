@@ -2,7 +2,7 @@
 
 [Documentation home](../README.md)
 
-[Electrical ICD and stack pinout](../docs/interfaces/electrical.md) · [Open interface decisions](../docs/interfaces/electrical.md#open-decisions)
+[Subsystem connections](../docs/interfaces/subsystem-overview.md) · [Electrical ICD and stack pinout](../docs/interfaces/electrical.md) · [Open interface decisions](../docs/interfaces/electrical.md#open-decisions)
 
 | Board or instrument | Start here |
 |---|---|
