@@ -4161,9 +4161,9 @@
 		(dnp no)
 		(uuid "2ffd4ce3-d67f-46fc-9b87-f8d08110833d")
 		(property "Reference" "C108"
-			(at 146.685 166.37 0)
+			(at 145.415 165.74 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -4172,14 +4172,14 @@
 			)
 		)
 		(property "Value" "1n"
-			(at 146.685 168.91 0)
+			(at 139.1 170.18 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Footprint" "Ember_Charger_BMS_Review:C_0603_TDK_CGA3_PA0.70_PB0.70_PC0.70_REVIEW"
@@ -4193,7 +4193,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://datasheet.lcsc.com/datasheet/pdf/37284c6b2a26e5f6b1361f86f9ce753b.pdf?productCode=C913702"
 			(at 142.24 167.64 0)
 			(hide yes)
 			(show_name no)
@@ -4216,6 +4216,12 @@
 			)
 		)
 		(property "Dielectric" "C0G"
+            (at 145.415 167.29 0)
+            (show_name no)
+            (do_not_autoplace yes)
+            (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+        )
+		(property "MFG P/N" "GRM1885C1H102FA01D"
 			(at 142.24 167.64 0)
 			(hide yes)
 			(show_name no)
@@ -4226,18 +4232,7 @@
 				)
 			)
 		)
-		(property "MFG P/N" "CGA3E2C0G1H102JT0Y0N"
-			(at 142.24 167.64 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Manufacturer" "TDK"
+		(property "Manufacturer" "Murata"
 			(at 142.24 167.64 0)
 			(hide yes)
 			(show_name no)
@@ -4249,16 +4244,11 @@
 			)
 		)
 		(property "PackageSize" "0603"
-			(at 142.24 167.64 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+            (at 145.415 169.99 0)
+            (show_name no)
+            (do_not_autoplace yes)
+            (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+        )
 		(property "ReviewStatus" "PROVISIONAL — qualification open"
 			(at 142.24 167.64 0)
 			(hide yes)
@@ -4270,28 +4260,18 @@
 				)
 			)
 		)
-		(property "Tolerance" "5%"
-			(at 142.24 167.64 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+		(property "Tolerance" "1%"
+            (at 145.415 168.19 0)
+            (show_name no)
+            (do_not_autoplace yes)
+            (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+        )
 		(property "Voltage" "50 V"
-			(at 142.24 167.64 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+            (at 145.415 169.09 0)
+            (show_name no)
+            (do_not_autoplace yes)
+            (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+        )
 		(pin "1"
 			(uuid "0ffa1d22-c22d-494b-a486-654f84d03030")
 		)

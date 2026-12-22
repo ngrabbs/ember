@@ -5873,9 +5873,9 @@
 		(dnp no)
 		(uuid "5d82dcb8-c562-4549-bc42-6d476ee79580")
 		(property "Reference" "C59"
-			(at 307.975 82.55 0)
+			(at 308.61 82.55 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5883,15 +5883,15 @@
 				(justify left)
 			)
 		)
-		(property "Value" "10u"
-			(at 307.975 87.63 0)
+		(property "Value" "1u"
+			(at 306.07 87.63 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
@@ -5927,7 +5927,8 @@
 				)
 			)
 		)
-		(property "Dielectric" "X7R"
+		(property "Dielectric" "X7R" (at 310.190 83.74 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "MFG P/N" "CL31B105KBHNNNE"
 			(at 307.34 85.09 0)
 			(hide yes)
 			(show_name no)
@@ -5938,50 +5939,9 @@
 				)
 			)
 		)
-		(property "MFG P/N" "CL31B106KBHNNNE"
-			(at 307.34 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "PackageSize" "1206"
-			(at 307.34 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Tolerance" "10%"
-			(at 307.34 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Voltage" "50 V"
-			(at 307.34 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+		(property "PackageSize" "1206" (at 310.190 86.44 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "Tolerance" "10%" (at 310.190 84.64 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "Voltage" "50 V" (at 310.190 85.54 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
 		(pin "1"
 			(uuid "5c51534d-6029-4ff4-b153-1aff071e9556")
 		)
@@ -6703,12 +6663,12 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "6f4db49a-393c-403c-b572-fb6511f5ff8f")
 		(property "Reference" "C61"
-			(at 353.695 82.55 0)
+			(at 354.33 82.55 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6717,14 +6677,14 @@
 			)
 		)
 		(property "Value" "10u"
-			(at 353.695 87.63 0)
+			(at 351.79 87.63 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
@@ -6760,17 +6720,7 @@
 				)
 			)
 		)
-		(property "Dielectric" "X7R"
-			(at 353.06 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+		(property "Dielectric" "X7R" (at 355.910 83.74 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
 		(property "MFG P/N" "CL31B106KBHNNNE"
 			(at 353.06 85.09 0)
 			(hide yes)
@@ -6782,39 +6732,9 @@
 				)
 			)
 		)
-		(property "PackageSize" "1206"
-			(at 353.06 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Tolerance" "10%"
-			(at 353.06 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Voltage" "50 V"
-			(at 353.06 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+		(property "PackageSize" "1206" (at 355.910 86.44 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "Tolerance" "10%" (at 355.910 84.64 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "Voltage" "50 V" (at 355.910 85.54 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
 		(pin "1"
 			(uuid "f2a1df80-aa75-4c81-97b9-07f71d5c127b")
 		)
@@ -11638,12 +11558,12 @@
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "f58b02b5-f53b-43ae-9523-24315e4401a2")
 		(property "Reference" "C60"
-			(at 330.835 82.55 0)
+			(at 331.47 82.55 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11652,14 +11572,14 @@
 			)
 		)
 		(property "Value" "10u"
-			(at 330.835 87.63 0)
+			(at 328.93 87.63 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_1206_3216Metric"
@@ -11695,17 +11615,7 @@
 				)
 			)
 		)
-		(property "Dielectric" "X7R"
-			(at 330.2 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+		(property "Dielectric" "X7R" (at 333.050 83.74 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
 		(property "MFG P/N" "CL31B106KBHNNNE"
 			(at 330.2 85.09 0)
 			(hide yes)
@@ -11717,39 +11627,9 @@
 				)
 			)
 		)
-		(property "PackageSize" "1206"
-			(at 330.2 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Tolerance" "10%"
-			(at 330.2 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Voltage" "50 V"
-			(at 330.2 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+		(property "PackageSize" "1206" (at 333.050 86.44 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "Tolerance" "10%" (at 333.050 84.64 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
+		(property "Voltage" "50 V" (at 333.050 85.54 0) (show_name no) (do_not_autoplace yes) (effects (font (face "Arial") (size 0.5 0.5)) (justify left)))
 		(pin "1"
 			(uuid "bfc8f22c-7a0b-49df-8aea-4948e7f2e02a")
 		)

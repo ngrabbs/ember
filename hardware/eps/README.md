@@ -1,10 +1,10 @@
 # Electrical Power System (EPS)
 
-## Rev B CAN A engineering model
+## Rev B SDRB-M3 engineering model
 
 [Open the KiCad project](kicad/eps_rev_b.kicad_pro) · [Review guide](rev_b/README.md) · [View the schematic](rev_b/review/eps_rev_b.pdf)
 
-This ground demonstration design has a single CAN A bus and switched payload power on H2.45/46. The [fabricated Rev A project](https://github.com/ngrabbs/ember/tree/55591b4a1599b31d440187ffddfc464a546c7447/hardware/eps/kicad) is available in Git history. Rev B awaits design review and bench validation.
+The frozen ground demonstration design uses CAN A on H1.1/3. It switches SDRB power on H2.43/44 and payload power on H2.45/46 independently. Use the [SDRB-M3 harness map](rev_b/README.md#pack-and-panel-harnesses) for J1, J2 and J4. The [fabricated Rev A project](https://github.com/ngrabbs/ember/tree/55591b4a1599b31d440187ffddfc464a546c7447/hardware/eps/kicad) is available in Git history. Rev B awaits design review and bench validation.
 
 ## Earlier architecture studies and Rev A
 

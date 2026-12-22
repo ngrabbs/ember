@@ -449,17 +449,6 @@
 		)
 		(uuid "2d0726f7-9f7d-419a-8e42-443cc8342179")
 	)
-	(text "J4 takes pack power. J2 carries cell taps and thermistor sense."
-		(exclude_from_sim no)
-		(at 30.48 91.44 0)
-		(effects
-			(font
-				(size 1.5 1.5)
-			)
-			(justify left top)
-		)
-		(uuid "9ed9bd65-237b-4c1a-b32c-9e6520f3a386")
-	)
 	(text "Each panel has a blocking diode. The combined positive feeds the solar cutoff."
 		(exclude_from_sim no)
 		(at 30.48 218.44 0)
@@ -471,7 +460,7 @@
 		)
 		(uuid "aec3dbeb-613e-484d-a68b-83583be832f5")
 	)
-	(text "4 × Ø3.00 mm plated drills, Ø5.00 mm grounded pads\n55.00 × 43.00 mm center spacing"
+	(text "4 × Ø3.20 mm finished PTH, Ø5.00 mm grounded pads\n55.00 × 43.00 mm center spacing"
 		(exclude_from_sim no)
 		(at 225 176 0)
 		(effects
@@ -926,6 +915,11 @@
 			)
 		)
 	)
+  (text "J4 is the only pack power entry. J2.2 senses the midpoint.\nJ2.4–7 serve the insulated thermistors. Leave J2.1 and J2.3 empty."
+    (at 30.48 91.44 0)
+    (effects (font (size 1.5 1.5)) (justify left top))
+    (uuid "e6ff06f5-c2aa-4d32-bddf-b36ff1aafc10")
+  )
 	(symbol
 		(lib_id "Mechanical:MountingHole_Pad")
 		(at 278.13 142.24 0)
