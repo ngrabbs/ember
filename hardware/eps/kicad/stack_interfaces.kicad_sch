@@ -1613,6 +1613,148 @@
 			)
 			(embedded_fonts no)
 		)
+		(symbol "power:VCC"
+			(power global)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "#PWR"
+				(at 0 -3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "VCC"
+				(at 0 3.556 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"VCC\""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "VCC_0_1"
+				(polyline
+					(pts
+						(xy -0.762 1.27)
+						(xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 2.54)
+						(xy 0.762 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 0)
+						(xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "VCC_1_1"
+				(pin power_in line
+					(at 0 0 90)
+					(length 0)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
 	)
 	(text "EMBER stack interface\nCAN A uses H1.1 (L) and H1.3 (H). H1.2/.4 have no EPS circuit attachment.\nShared +5V uses H2.25/.26 and +3V3 uses H2.27/.28.\nSwitched PAYLOAD_POWER uses H2.45/.46.\nUnattached pins pass through. IHU R10 H1.41/.43, H1.49 and retired H1.50 have no EPS attachment.\nRetain the coordinate-preserving F.Cu footprint mapping. A native flip mirrors pad order.\nOpen checks include connector face/mating, tolerances and the H2.31 analog/return allocation."
 		(exclude_from_sim no)
@@ -1794,10 +1936,6 @@
 		(uuid "57652794-4988-4520-982b-153082780e8b")
 	)
 	(no_connect
-		(at 287.02 111.76)
-		(uuid "57bf41f3-3637-4f60-b81f-dff9bb08aee3")
-	)
-	(no_connect
 		(at 299.72 81.28)
 		(uuid "5936f32c-b114-44e4-8841-0c1ff38b28e4")
 	)
@@ -1888,10 +2026,6 @@
 	(no_connect
 		(at 287.02 116.84)
 		(uuid "9ea7398d-f6b1-4f28-906e-0793c547e0e1")
-	)
-	(no_connect
-		(at 299.72 111.76)
-		(uuid "9ff251f7-68c7-4db1-8976-da1f4c1e2029")
 	)
 	(no_connect
 		(at 109.22 99.06)
@@ -1995,7 +2129,8 @@
 	)
 	(wire
 		(pts
-			(xy 287.02 91.44) (xy 274.32 91.44)
+			(xy 287.02 91.44)
+			(xy 274.32 91.44)
 		)
 		(stroke
 			(width 0)
@@ -2005,7 +2140,8 @@
 	)
 	(wire
 		(pts
-			(xy 96.52 58.42) (xy 83.82 58.42)
+			(xy 96.52 58.42)
+			(xy 83.82 58.42)
 		)
 		(stroke
 			(width 0)
@@ -2015,7 +2151,8 @@
 	)
 	(wire
 		(pts
-			(xy 287.02 93.98) (xy 274.32 93.98)
+			(xy 287.02 93.98)
+			(xy 274.32 93.98)
 		)
 		(stroke
 			(width 0)
@@ -2025,7 +2162,8 @@
 	)
 	(wire
 		(pts
-			(xy 96.52 60.96) (xy 83.82 60.96)
+			(xy 96.52 60.96)
+			(xy 83.82 60.96)
 		)
 		(stroke
 			(width 0)
@@ -2035,7 +2173,8 @@
 	)
 	(wire
 		(pts
-			(xy 299.72 91.44) (xy 312.42 91.44)
+			(xy 299.72 91.44)
+			(xy 312.42 91.44)
 		)
 		(stroke
 			(width 0)
@@ -2045,7 +2184,8 @@
 	)
 	(wire
 		(pts
-			(xy 299.72 96.52) (xy 312.42 96.52)
+			(xy 299.72 96.52)
+			(xy 312.42 96.52)
 		)
 		(stroke
 			(width 0)
@@ -2055,7 +2195,8 @@
 	)
 	(wire
 		(pts
-			(xy 287.02 114.3) (xy 274.32 114.3)
+			(xy 287.02 114.3)
+			(xy 274.32 114.3)
 		)
 		(stroke
 			(width 0)
@@ -2065,7 +2206,8 @@
 	)
 	(wire
 		(pts
-			(xy 287.02 96.52) (xy 274.32 96.52)
+			(xy 287.02 96.52)
+			(xy 274.32 96.52)
 		)
 		(stroke
 			(width 0)
@@ -2075,7 +2217,8 @@
 	)
 	(wire
 		(pts
-			(xy 299.72 88.9) (xy 312.42 88.9)
+			(xy 299.72 88.9)
+			(xy 312.42 88.9)
 		)
 		(stroke
 			(width 0)
@@ -2085,7 +2228,8 @@
 	)
 	(wire
 		(pts
-			(xy 299.72 93.98) (xy 312.42 93.98)
+			(xy 299.72 93.98)
+			(xy 312.42 93.98)
 		)
 		(stroke
 			(width 0)
@@ -2095,7 +2239,8 @@
 	)
 	(wire
 		(pts
-			(xy 287.02 88.9) (xy 274.32 88.9)
+			(xy 287.02 88.9)
+			(xy 274.32 88.9)
 		)
 		(stroke
 			(width 0)
@@ -2105,7 +2250,8 @@
 	)
 	(wire
 		(pts
-			(xy 299.72 114.3) (xy 312.42 114.3)
+			(xy 299.72 114.3)
+			(xy 312.42 114.3)
 		)
 		(stroke
 			(width 0)
@@ -2932,5 +3078,214 @@
 				)
 			)
 		)
+	)
+	(wire
+		(pts
+			(xy 287.02 111.76)
+			(xy 266.7 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7d688881-a47b-4806-b550-3466eb293223")
+	)
+	(wire
+		(pts
+			(xy 266.7 111.76)
+			(xy 266.7 107.95)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ad44b515-a34b-43f6-ba6a-bd270936eafd")
+	)
+	(symbol
+		(lib_id "power:VCC")
+		(at 266.700000 107.950000 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "855dab33-0b9a-4f00-b004-8a31e5040299")
+		(property "Reference" "#PWR810"
+			(at 266.700000 111.760000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SDRB_POWER"
+			(at 266.700000 103.750000 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 266.700000 107.950000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 266.700000 107.950000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"VCC\""
+			(at 266.700000 107.950000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "10d6c942-2a20-4241-8e99-ab3b17bbd1a6")
+		)
+		(instances
+			(project "eps_rev_b"
+				(path "/8eba9f22-6f11-42d7-8e4a-b8de8905b113/d525dd15-04f3-48db-8140-3883f7d6c545"
+					(reference "#PWR810")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire
+		(pts
+			(xy 299.72 111.76)
+			(xy 320.04 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ee5d8e3f-c2a3-400e-b760-ff1b25366c6a")
+	)
+	(wire
+		(pts
+			(xy 320.04 111.76)
+			(xy 320.04 107.95)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "01f79902-94f8-44de-8179-1c09a727a3d4")
+	)
+	(symbol
+		(lib_id "power:VCC")
+		(at 320.040000 107.950000 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "ad10515d-15eb-4140-9011-f503a1613c91")
+		(property "Reference" "#PWR811"
+			(at 320.040000 111.760000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SDRB_POWER"
+			(at 320.040000 103.750000 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 320.040000 107.950000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 320.040000 107.950000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"VCC\""
+			(at 320.040000 107.950000 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "06a51c31-367f-4aae-8253-f6eaf94ff7fa")
+		)
+		(instances
+			(project "eps_rev_b"
+				(path "/8eba9f22-6f11-42d7-8e4a-b8de8905b113/d525dd15-04f3-48db-8140-3883f7d6c545"
+					(reference "#PWR811")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(text "A02 change    H2.43 and H2.44 supply the SDRB through a second protected switch."
+		(exclude_from_sim no)
+		(at 25.4 189.23 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "25d048df-d7ae-40cc-8489-11ab3ad0959e")
 	)
 )

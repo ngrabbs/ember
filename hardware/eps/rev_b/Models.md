@@ -1,5 +1,7 @@
 # EPS Rev B 3D assembly
 
+> **Historical fit study.** These views and dimensions predate SDRB-M3. Do not use this study to select clamp hardware or locate J4 or the RBF switches. See the [frozen board](README.md#mechanical-changes).
+
 [Component side](review/Top3D.png) · [Battery connector side](review/Bottom3D.png) · [KiCad project](../kicad/eps_rev_b.kicad_pro)
 
 ![Component side with stack sockets on the left and solar inputs along the upper edge](review/Top3D.png)

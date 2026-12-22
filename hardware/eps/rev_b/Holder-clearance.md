@@ -1,5 +1,7 @@
 # Rear battery holder access at H4 and H6
 
+> **Historical fit study.** These views and dimensions predate SDRB-M3. Do not use this study to select clamp hardware or locate J4 or the RBF switches. See the [frozen board](README.md#mechanical-changes).
+
 **Ground demo · Centered CAD fit passes · Physical dry fit required**
 
 Use a small nylon washer under each top nut. Hold the nut stationary with a narrow fork and turn the screw from the underside. The existing holes stay in place. A cylindrical 6.8 mm socket envelope interferes with L3 and C55 at H4 and just catches R33 at H6.

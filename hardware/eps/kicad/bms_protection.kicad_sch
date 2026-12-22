@@ -3825,12 +3825,6 @@
 		(uuid "6dcc450f-42dd-46d9-8532-bf1c9417225e")
 	)
 	(junction
-		(at 231.14 231.14)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "7ef3448d-9b6c-4e91-a5ec-047f7794b0a5")
-	)
-	(junction
 		(at 63.5 223.52)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3989,6 +3983,14 @@
 		(at 293.37 76.2)
 		(diameter 0)
 		(uuid "f58db231-502e-4649-8cb6-f225f4d69953")
+	)
+	(no_connect
+		(at 182.88 231.14)
+		(uuid "d20be8c4-ae39-408e-b69d-cefd8b2f1db7")
+	)
+	(no_connect
+		(at 182.88 226.06)
+		(uuid "afa009b3-fae2-4bb1-9e81-d532cc636de7")
 	)
 	(wire
 		(pts
@@ -4649,17 +4651,6 @@
 			(type default)
 		)
 		(uuid "52f6a79e-fac8-430e-801f-1d4f26374de8")
-	)
-	(wire
-		(pts
-			(xy 269.24 226.06)
-			(xy 269.24 219.71)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "538e541b-b94e-42f0-a578-96bd3bc8af70")
 	)
 	(wire
 		(pts
@@ -5345,17 +5336,6 @@
 	)
 	(wire
 		(pts
-			(xy 182.88 226.06)
-			(xy 269.24 226.06)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a285d722-fa23-4467-ba7b-788286284727")
-	)
-	(wire
-		(pts
 			(xy 163.83 137.16)
 			(xy 177.8 137.16)
 		)
@@ -5485,17 +5465,6 @@
 			(type default)
 		)
 		(uuid "b41e276c-8b5f-4d65-9be7-eb8b30bdfa5f")
-	)
-	(wire
-		(pts
-			(xy 182.88 231.14)
-			(xy 231.14 231.14)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b421cdc8-43d0-45ee-a422-5c4d29d59e8c")
 	)
 	(wire
 		(pts
@@ -6074,18 +6043,6 @@
 		)
 		(uuid "7a5e7627-f03e-4e85-8da9-cdc7d92a5469")
 	)
-	(text "CUSTOM — REVIEW REQUIRED: U200 symbol/land; Q200/Q201 approved custom lands"
-		(at 45.72 19.05 0)
-		(effects
-			(font
-				(size 1.4 1.4)
-				(bold yes)
-				(color 0 255 0 1)
-			)
-			(justify left bottom)
-		)
-		(uuid "223d6a4b-e846-43b1-9489-be42c7e67dc4")
-	)
 	(text "2S PACK PROTECTION — DEVELOPMENT / NOT COMMISSIONED"
 		(at 25.4 30.48 0)
 		(effects
@@ -6096,16 +6053,6 @@
 			(justify left bottom)
 		)
 		(uuid "47d390e2-2710-4349-970e-cb2d0eb6f565")
-	)
-	(text "Keep R200 as the sole raw-to-system ground join. Use differential probes and keep USB/debug ground off the raw side.\nJ200 is sense-only. Use two independent 103AT-2 NTCs. Configure TS1/TS2 for cell temperature.\nKeep PROTECTED_PACK separate from BATT_PERMITTED across the onboard RBF battery cutoff.\nRequire ≥2.2 µF effective at PBI. Qualify both isolated bus rails ≥3 V for 1 ms before polling at 100 kbit/s.\nCommissioning, DSG clamp/SOA and the 35 V charger-to-pack fault remain open."
-		(at 25.4 247.65 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "9296b47e-c6bb-4fa9-a4f8-7eaaebd5055a")
 	)
 	(label "BMS_CELL_MID_SENSE"
 		(at 83.82 119.38 0)
@@ -6431,6 +6378,21 @@
 			)
 		)
 	)
+  (text "J4 only for pack power. Leave J2.1 and J2.3 empty.\nJ2.2 midpoint    4/5 TS1    6/7 TS2    Insulate both sensors."
+    (at 168.91 243.84 0)
+    (effects (font (size 1.27 1.27)) (justify left top))
+    (uuid "ba4a2f59-739a-4767-bb34-acdab49ad639")
+  )
+  (text "R44 is the only ground link. Sense both lands separately. Use differential probes. Keep USB and debug off raw ground.\nUse two independent 103AT-2 sensors. Configure TS1 and TS2 for cell temperature.\nKeep PROTECTED_PACK separate from BATT_PERMITTED across the RBF switch.\nRequire ≥2.2 µF effective at PBI. Verify both isolated rails ≥3 V for 1 ms before polling at 100 kbit/s.\nCommissioning, DSG clamp and SOA, and the 35 V charger-to-pack fault remain open."
+    (at 25.4 247.65 0)
+    (effects (font (size 1.27 1.27)) (justify left bottom))
+    (uuid "a5575a59-2b9c-4ded-b947-cdb8db4c14c2")
+  )
+  (text "CUSTOM — REVIEW REQUIRED   U7 symbol and land. Q6 and Q8 use approved custom lands."
+    (at 45.72 19.05 0)
+    (effects (font (size 1.4 1.4) (bold yes) (color 0 255 0 1)) (justify left bottom))
+    (uuid "86e81797-b019-4899-872e-c5f6d5470452")
+  )
 	(symbol
 		(lib_id "power:PWR_FLAG")
 		(at 297.18 50.8 0)
@@ -7747,83 +7709,6 @@
 			(project "eps_rev_b"
 				(path "/8eba9f22-6f11-42d7-8e4a-b8de8905b113/33ef91c0-2808-4a15-b04b-664982cd7b4f"
 					(reference "#PWR0128")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:VCC")
-		(at 269.24 219.71 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(uuid "2681584f-42a0-4b09-8519-b0f2fa2b0104")
-		(property "Reference" "#PWR0141"
-			(at 269.24 223.52 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "BATT_RAW"
-			(at 269.24 216.154 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 269.24 219.71 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 269.24 219.71 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"VCC\""
-			(at 269.24 219.71 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(body_style 1)
-		(in_pos_files yes)
-		(pin "1"
-			(uuid "0a9afa87-c0a7-4b5a-bd83-42ae20599dd2")
-		)
-		(instances
-			(project "eps_rev_b"
-				(path "/8eba9f22-6f11-42d7-8e4a-b8de8905b113/33ef91c0-2808-4a15-b04b-664982cd7b4f"
-					(reference "#PWR0141")
 					(unit 1)
 				)
 			)
@@ -15609,9 +15494,9 @@
 		(dnp no)
 		(uuid "f89b389f-fca0-4988-92dd-b6ba383d341a")
 		(property "Reference" "C81"
-			(at 234.315 107.95 0)
+			(at 234.95 107.95 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15619,15 +15504,15 @@
 				(justify left)
 			)
 		)
-		(property "Value" "4.7uF"
-			(at 234.315 113.03 0)
+		(property "Value" "10uF"
+			(at 232.41 113.03 0)
 			(show_name no)
-			(do_not_autoplace no)
+			(do_not_autoplace yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
@@ -15663,7 +15548,7 @@
 				)
 			)
 		)
-		(property "MFG P/N" "GRM21BR71A475KE51L"
+		(property "MFG P/N" "GRM21BR61C106KE15L"
 			(at 233.68 110.49 0)
 			(hide yes)
 			(show_name no)
@@ -15686,50 +15571,30 @@
 			)
 		)
 		(property "Tolerance" "10%"
-			(at 233.68 110.49 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
+   (at 236.5 110.04 0)
+   (show_name no)
+   (do_not_autoplace yes)
+   (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+  )
 		(property "PackageSize" "0805"
-			(at 233.68 110.49 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Voltage" "10 V"
-			(at 233.68 110.49 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Dielectric" "X7R"
-			(at 233.68 110.49 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Qualification" "Require >=2.2uF effective at actual PBI bias/temperature; not verified"
+   (at 236.5 111.84 0)
+   (show_name no)
+   (do_not_autoplace yes)
+   (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+  )
+		(property "Voltage" "16 V"
+   (at 236.5 110.94 0)
+   (show_name no)
+   (do_not_autoplace yes)
+   (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+  )
+		(property "Dielectric" "X5R"
+   (at 236.5 109.14 0)
+   (show_name no)
+   (do_not_autoplace yes)
+   (effects (font (face "Arial") (size 0.5 0.5)) (justify left))
+  )
+		(property "Qualification" "Require >=2.2uF effective at actual PBI bias/temperature; Murata model screened, bench verification pending"
 			(at 233.68 110.49 0)
 			(hide yes)
 			(show_name no)
