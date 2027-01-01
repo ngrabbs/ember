@@ -1172,6 +1172,12 @@
 		(uuid "971313bd-7df1-41d7-8c4c-c977c28e86de")
 	)
 	(junction
+		(at 217.17 111.76)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "4bbd3602-a24c-4fb6-90eb-451d4ec7ea8a")
+	)
+	(junction
 		(at 243.84 86.36)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -1201,7 +1207,7 @@
 	)
 	(wire
 		(pts
-			(xy 220.98 111.76) (xy 215.9 111.76)
+			(xy 220.98 111.76) (xy 217.17 111.76)
 		)
 		(stroke
 			(width 0)
@@ -1331,6 +1337,16 @@
 	)
 	(wire
 		(pts
+			(xy 217.17 111.76) (xy 215.9 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "61a76c60-0f70-4ea0-aacb-7dafb8c14f0a")
+	)
+	(wire
+		(pts
 			(xy 172.72 127) (xy 179.07 127)
 		)
 		(stroke
@@ -1368,6 +1384,16 @@
 			(type default)
 		)
 		(uuid "8918da96-b0ab-4699-a29c-880d89092ae9")
+	)
+	(wire
+		(pts
+			(xy 207.01 104.14) (xy 217.17 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "90dd2347-b039-4de1-a77f-3dc41b06fdad")
 	)
 	(wire
 		(pts
@@ -1645,6 +1671,99 @@
 					(size 1.27 1.27)
 				)
 				(justify left)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 217.17 107.95 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "07648262-2ef1-454e-bb4a-5f3a93a337db")
+		(property "Reference" "R55"
+			(at 219.71 106.6799 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "4.7k"
+			(at 219.71 109.2199 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
+			(at 215.392 107.95 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 217.17 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 217.17 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "MFG P/N" "TNPW06034K70BEEA"
+			(at 217.17 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "8f79393f-e66b-4e24-b8ec-204fb0fabbb5")
+		)
+		(pin "2"
+			(uuid "d86fc792-9fff-4fba-8de5-b38f333a591a")
+		)
+		(instances
+			(project "payload_compute_20261124"
+				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/abc4a649-2703-4584-afe7-7823cb3099db"
+					(reference "R55")
+					(unit 1)
+				)
 			)
 		)
 	)
@@ -3767,6 +3886,83 @@
 			(project "payload_compute_20261124"
 				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/abc4a649-2703-4584-afe7-7823cb3099db"
 					(reference "C30")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:VCC")
+		(at 207.01 104.14 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "d979969f-f096-4f68-aa77-bc04dd40d58a")
+		(property "Reference" "#PWR0126"
+			(at 207.01 107.95 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "3V3_AON"
+			(at 207.01 100.584 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 207.01 104.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 207.01 104.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"VCC\""
+			(at 207.01 104.14 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "2a80868f-c3c0-4680-9ad4-3f068d47ab52")
+		)
+		(instances
+			(project "payload_compute_20261124"
+				(path "/0029804a-2fe7-4dd1-a9a9-4de613175bd5/abc4a649-2703-4584-afe7-7823cb3099db"
+					(reference "#PWR0126")
 					(unit 1)
 				)
 			)
