@@ -2,15 +2,15 @@
 
 [KiCad project](kicad/payload_compute_20261124.kicad_pro) · [Fit 6 clearances](review/ground-prototype/clearance.png) · [Previous top view](review/Top3D.png) · [Previous bottom view](review/Bottom3D.png)
 
-The historical renders and full STEP inventory below predate Fit 6. Use the current PCB for placement and the [Fit 6 review](review/ground-prototype/README.md) for the changed interfaces.
+The historical renders predate Fit 6. The STEP inventory includes PR 136. Use the current PCB for placement and the [Fit 6 review](review/ground-prototype/README.md) for the changed interfaces.
 
 Open the PCB in KiCad 10 with the standard 3D libraries installed and press **Alt+3**. Check `KICAD10_3DMODEL_DIR` if standard packages are missing. From the [project directory](kicad/), export the fitted board with
 
 ```sh
-kicad-cli pcb export step --no-dnp -o PAYLOAD.step payload_compute_20261124.kicad_pcb
+kicad-cli pcb export step --no-dnp --subst-models -o PAYLOAD.step payload_compute_20261124.kicad_pcb
 ```
 
-The KiCad 10.0.0 export matched the placement list by reference for **149 of 149 fitted positions**, including both bottom capacitors. Of these, 138 use standard KiCad shapes and 11 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
+The KiCad 10.0.0 export matched the placement list by reference for **150 of 150 fitted positions**, including both bottom capacitors. Of these, 139 use standard KiCad shapes and 11 use project-local models. C51 and R53 are DNP. Seven holes and three test pads have no fitted part. The module, Wi-Fi card, fan plug, fasteners, cables and adjacent stack boards require separate fit checks.
 
 ## Model sources
 
