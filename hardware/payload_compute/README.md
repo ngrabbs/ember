@@ -10,17 +10,19 @@
 
 ## Board source status
 
-Open the [PAYLOAD compute project](kicad/payload_compute_20261124.kicad_pro) with the KiCad 10 standard libraries installed. Keep the project-local libraries and connector STEP files alongside the project.
+Open the [PAYLOAD compute project](kicad/payload_compute_20261124.kicad_pro) with the KiCad 10 standard libraries installed, including Package_SO from 10.0.9. Keep the project-local libraries and connector STEP files alongside the project.
 
 The six-layer carrier takes switched VBAT from [EPS Rev B](../eps/rev_b/README.md) on H2.45 and H2.46. H2.29–32 provide the ground return. The carrier generates 5 V and 3.3 V locally. CAN A on H1.1 and H1.3 carries the Jetson shutdown request before EPS switches off the feed.
 
 ### Review status
 
+**PR 136** adds a 4.7 kΩ console idle pull-up at R55, revises U9 and U23 lands and moves TP2. The [ground prototype package](review/ground-prototype/README.md) includes these changes.
+
 **Fit 6 ground prototype** moves the Wi-Fi socket and retainer, grounds the Jetson mounts, adjusts the PCIe escapes and corrects U19 paste and U4 solder mask. Use the [matching quote files and release checks](review/ground-prototype/README.md). Hold the order pending manufacturer and fit confirmation.
 
-- **Routing** — KiCad 10.0.0 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
+- **Routing** — KiCad 10.0.0 with Package_SO from 10.0.9 found zero violations, zero opens and zero schematic parity differences on the saved board and after zone refill with all track errors enabled. The [courtyard review](Models.md#courtyard-review) documents the stack and M.2 clearances. Confirm the mating hardware before fabrication.
 - **Schematic** — KiCad 10.0.0 ERC found zero errors and zero warnings across 18 sheets. The [schematic review](#schematic-review) records the terminal models and wiring checks.
-- **3D assembly** — All 149 fitted references appear in the [STEP assembly review](Models.md). J2, U6, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. The [ground prototype manufacturing package](review/ground-prototype/README.md) uses this revision. J2 is hand-installed. Check the selected BOM and all 148 factory placements per board before ordering.
+- **3D assembly** — All 150 fitted references appear in the [STEP assembly review](Models.md). J2, U6, U18 and U19 use simplified models derived from manufacturer drawings. J2 moved 1.25 mm inward to clear the board edge. The [ground prototype manufacturing package](review/ground-prototype/README.md) uses this revision. H1, H2 and J2 are hand-installed. Check the selected BOM and all 147 factory placements per board before ordering.
 - **Qualification** — Verify EPS current sharing, startup and shutdown, rail margins, stackup, impedance and assembly fit before ordering.
 
 ### Schematic review
@@ -39,7 +41,7 @@ At [the ERC checkpoint](https://github.com/ngrabbs/ember/commit/73f8048e78e174dc
 
 **5 V supply.** C54 restores the ninth 47 µF capacitor between C52 and C55. The [C54 checkpoint](https://github.com/ngrabbs/ember/commit/1b93e1ee206091533b547b2ff63de2d5648196a5) preserved the earlier assignments. The [5 V supply review](FiveVolt.md) identifies the low-battery load step and startup measurements required before release.
 
-**3.3 V supply.** The [shared reset circuit](ThreeVolt.md#shared-reset-and-power-good) reuses U4A and removes R29. R42 now matches R33. The current netlist has 154 electrical components, 408 nets and 913 pin assignments. Verify reset behavior on hardware. The [wider In3 feed and new Wi-Fi switch](ThreeVolt.md#voltage-delivered-to-the-loads) improve modeled voltage at J1. Verify the actual card, startup, shutdown and higher fault current threshold.
+**3.3 V supply.** The [shared reset circuit](ThreeVolt.md#shared-reset-and-power-good) reuses U4A and removes R29. R42 now matches R33. The current netlist has 155 electrical components, 408 nets and 915 pin assignments. Verify reset behavior on hardware. The [wider In3 feed and new Wi-Fi switch](ThreeVolt.md#voltage-delivered-to-the-loads) improve modeled voltage at J1. Verify the actual card, startup, shutdown and higher fault current threshold.
 
 ### Earlier prototype
 
