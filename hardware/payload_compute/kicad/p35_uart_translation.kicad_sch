@@ -1678,35 +1678,33 @@
 		(lib_id "Device:R")
 		(at 217.17 107.95 0)
 		(unit 1)
-		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(in_pos_files yes)
 		(dnp no)
-		(fields_autoplaced yes)
 		(uuid "07648262-2ef1-454e-bb4a-5f3a93a337db")
 		(property "Reference" "R55"
-			(at 219.71 106.6799 0)
 			(show_name no)
-			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
+					(face "Arial")
 				)
 				(justify left)
 			)
+			(at 218.95 106.172 0)
+			(do_not_autoplace yes)
 		)
 		(property "Value" "4.7k"
-			(at 219.71 109.2199 0)
 			(show_name no)
-			(do_not_autoplace no)
 			(effects
 				(font
 					(size 1.27 1.27)
+					(face "Arial")
 				)
-				(justify left)
 			)
+			(at 217.17 107.95 90)
+			(do_not_autoplace yes)
 		)
 		(property "Footprint" "Resistor_SMD:R_0603_1608Metric"
 			(at 215.392 107.95 90)
@@ -1752,6 +1750,8 @@
 				)
 			)
 		)
+		(body_style 1)
+		(in_pos_files yes)
 		(pin "1"
 			(uuid "8f79393f-e66b-4e24-b8ec-204fb0fabbb5")
 		)

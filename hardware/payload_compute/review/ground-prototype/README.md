@@ -1,6 +1,6 @@
 # PAYLOAD ground prototype manufacturing files · PR 136
 
-**Hold the order for C20/C21 process review.** See the [J3 drawing, TDK checks and inquiry sent to the assembler](Assembly-review.md). Keep both production and placement file review enabled.
+**Quote only.** JLCPCB will assess the C20/C21 pads and TDK stock during job review. See the [J3 drawing, TDK checks and supplier response](Assembly-review.md). Keep both manual reviews enabled and resolve any copper concerns before approving fabrication.
 
 ## JLCPCB quote · 1 January 2027
 
