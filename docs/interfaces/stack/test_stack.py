@@ -1,14 +1,45 @@
 """Offline regressions for the stack reference. Run with Python 3.10+."""
 
 from pathlib import Path
+import posixpath
+import re
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from pypdf import PdfReader
 
 from export import ROOT, VIEWS, export
+
+WORKBOOK = "EMBER-Electrical-ICD-v0.2.xlsx"
+
+
+def workbook_rows(name):
+    """Read the saved worksheet by name. Excel may reorder the XML parts."""
+    with ZipFile(ROOT.parent / WORKBOOK) as book:
+        def xml(path):
+            return ElementTree.fromstring(book.read(path))
+
+        sheet = xml("xl/workbook.xml").find(f".//{{*}}sheet[@name='{name}']")
+        rel_id = sheet.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        target = xml("xl/_rels/workbook.xml.rels").find(f"{{*}}Relationship[@Id='{rel_id}']")
+        path = posixpath.normpath(posixpath.join("xl", target.get("Target"))).lstrip("/")
+        strings = []
+        if "xl/sharedStrings.xml" in book.namelist():
+            strings = ["".join(item.itertext()) for item in xml("xl/sharedStrings.xml")]
+        for row in xml(path).findall(".//{*}sheetData/{*}row"):
+            values = {}
+            for cell in row.findall("{*}c"):
+                value = cell.findtext("{*}v", "")
+                if cell.get("t") == "s":
+                    value = strings[int(value)]
+                elif cell.get("t") == "inlineStr":
+                    value = "".join(cell.itertext())
+                values[cell.get("r").rstrip("0123456789")] = value
+            yield values
 
 
 class Exports(unittest.TestCase):
@@ -70,13 +101,59 @@ class Exports(unittest.TestCase):
 class BenchReference(unittest.TestCase):
     guide = (ROOT.parent / "subsystem-overview.md").read_text(encoding="utf-8")
 
-    def test_workbook_is_historical_and_fixture_omits_both_feeds(self):
+    def test_workbook_and_fixture_references(self):
         intro = self.guide.split("## Stack and service map")[0]
-        self.assertIn("[historical workbook](EMBER-Electrical-ICD-v0.2.xlsx)", intro)
+        self.assertIn(f"[electrical ICD workbook]({WORKBOOK})", intro)
+        self.assertNotIn("awaits reconciliation", intro)
         for file in ("manifest.md", "report.md"):
             self.assertIn(f"(engineering-a/{file})", intro)
         row = next(line for line in self.guide.splitlines() if "](stack/isolated.svg)" in line)
         self.assertIn("Omit and insulate both H2.45 and H2.46", row)
+
+    def test_workbook_interconnects(self):
+        header, *rows = workbook_rows("Interconnect")
+        self.assertIn("EPS-fed", header["E"])
+        self.assertIn("BQ-06", header["K"])
+        pads = {f"H{h}.{n}" for h in (1, 2) for n in range(1, 53)}
+        self.assertCountEqual([r["A"] for r in rows], pads)
+        signals = {"H1.1", "H1.3", "H2.29", "H2.30", "H2.31", "H2.32"}
+        feeds = {"H2.45", "H2.46"}
+        for r in rows:
+            pin = r["A"]
+            with self.subTest(pin=pin):
+                self.assertEqual(r["C"], pin)
+                self.assertEqual(r["F"], pin)
+                self.assertEqual(r["E"], pin if pin in signals | feeds else "No conductor")
+                self.assertEqual(r["K"], pin if pin in signals else "No conductor")
+                if pin in feeds:
+                    self.assertEqual(r["J"], "Omit and insulate")
+
+    def test_workbook_ground_configuration(self):
+        panels = next(r for r in workbook_rows("Interfaces") if r["A"] == "SRC-01")
+        for face in ("+Y at J9", "+X J7", "−X J8", "−Y J10"):
+            self.assertIn(face, panels["C"])
+        self.assertIn("Rev E.1", panels["C"])
+        self.assertIn("CR1", panels["D"])
+        stages = {row["A"] for row in workbook_rows("Bench stages")}
+        self.assertTrue({f"BQ-{n:02d}" for n in range(1, 8)} <= stages)
+
+    def test_workbook_contacts_match_icd(self):
+        icd = (ROOT.parent / "electrical.md").read_text(encoding="utf-8")
+        expected = {}
+        for line in icd.splitlines():
+            cells = [c.strip(" `") for c in line.strip("|").split("|")]
+            match = re.fullmatch(r"(H[12])\.(\d+)(?:–(\d+))?", cells[0])
+            if match and len(cells) == 6:
+                header, first, last = match.groups()
+                for pad in range(int(first), int(last or first) + 1):
+                    expected[header, pad] = cells[1:5]
+        self.assertEqual(len(expected), 104)
+        headings, *contacts = workbook_rows("Stack contacts")
+        self.assertIn("Fit 6", headings["G"])
+        self.assertEqual(len(contacts), len(expected))
+        for r in contacts:
+            pin = r["A"], int(r["B"])
+            self.assertEqual([r[c] for c in "DEFG"], expected.pop(pin), pin)
 
     def test_fixture_and_operator_sequence(self):
         fixture, stack = self.guide.split("## Startup and shutdown")[1].split("### Stack design")
